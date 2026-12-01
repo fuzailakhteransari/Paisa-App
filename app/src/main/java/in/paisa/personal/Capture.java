@@ -23,6 +23,9 @@ public final class Capture {
     public static boolean ingest(Context context,String sender,String body,long date,String source,boolean notify,long receiptDate){
         return ingest(context,sender,body,date,source,notify,receiptDate,"",null);
     }
+    static boolean importSms(Context context,String workspace,String sender,String body,long date,long receiptDate){
+        return ingest(context,sender,body,date,"SMS",false,receiptDate,"",workspace);
+    }
     public static boolean recheckCardReceipt(Context context,String sender,String body,long date,long receiptDate,String legacyBankId,String workspace){
         return ingest(context,sender,body,date,"SMS",false,receiptDate,legacyBankId,workspace);
     }
@@ -38,7 +41,7 @@ public final class Capture {
         if(repair&&(parsed==null||!parsed.kind.equals("card_payment")||!legacyBankId.startsWith("bank:")
             ||!parsed.cardAccountId.equals("credit:"+legacyBankId.substring(5))))return false;
         String scope=source.equals("SMS")?"SMS:":source+":"+sender+":";
-        String key=repair?workspace:source.equals("Email")&&!notify?Store.activeKey(context):Store.captureKey(context);
+        String key=workspace!=null?workspace:source.equals("Email")&&!notify?Store.activeKey(context):Store.captureKey(context);
         try(Store store=new Store(context,key)){
             android.database.sqlite.SQLiteDatabase db=store.getWritableDatabase();db.beginTransaction();
             try {
@@ -118,6 +121,9 @@ public final class Capture {
                 if(notify&&row.optBoolean("pending"))SmsReceiver.sendNotification(context,row);
                 return true;
             }finally{db.endTransaction();changed(context);}
-        }catch(Exception ignored){return false;}
+        }catch(Exception failure){
+            if(workspace!=null&&!repair)throw new IllegalStateException("Could not save inbox entry",failure);
+            return false;
+        }
     }
 }

@@ -10,10 +10,13 @@ import android.webkit.*;
 import org.json.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.time.ZonedDateTime;
 import java.util.*;
 import java.util.concurrent.*;
 
 public class MainActivity extends Activity {
+ private static final int SMS_PERMISSION=10, SETUP_SMS_PERMISSION=12;
+ private static boolean setupSmsRunning;
  private final Handler cloudUpdates=new Handler(Looper.getMainLooper());private final Runnable cloudTick=new Runnable(){public void run(){CloudSync.kick(MainActivity.this);cloudUpdates.postDelayed(this,30000);}};
  private WebView web;private SafeAreaLayout safeArea;private boolean loaded=false,documentOpen=false,backupExport=false,openBudget=false;
  private android.net.ConnectivityManager paisaConnectivity;private android.net.ConnectivityManager.NetworkCallback networkChanges;private boolean lastNetworkOnline;
@@ -49,23 +52,24 @@ public class MainActivity extends Activity {
  private void registerLegacyChanges(IntentFilter filter){registerReceiver(changes,filter,"in.paisa.personal.permission.INTERNAL",null);}
  private void readIntent(Intent intent){openBudget=intent.getBooleanExtra("openBudget",false);requestedId=intent.getStringExtra("entryId");String action=intent.getAction();if(Intent.ACTION_SEND.equals(action)){String text=intent.getStringExtra(Intent.EXTRA_TEXT);if(text!=null)pendingEmail=text.substring(0,Math.min(text.length(),200000));else if(intent.getParcelableExtra(Intent.EXTRA_STREAM)!=null){android.net.Uri uri=intent.getParcelableExtra(Intent.EXTRA_STREAM);if("content".equals(uri.getScheme()))worker.execute(()->{try{pendingEmail=new String(read(uri,200000),StandardCharsets.UTF_8);refresh();}catch(Exception e){tell("Could not read shared email text");}});}}}
  @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);readIntent(intent);refresh();}
- @Override protected void onResume(){super.onResume();if(safeArea!=null)safeArea.requestApplyInsets();refresh();CloudSync.kick(this);cloudUpdates.removeCallbacks(cloudTick);cloudUpdates.postDelayed(cloudTick,30000);if(!worker.isShutdown())worker.execute(()->Reminders.check(this));}
+ @Override protected void onResume(){super.onResume();if(safeArea!=null)safeArea.requestApplyInsets();resumeSetupSmsScan();refresh();CloudSync.kick(this);cloudUpdates.removeCallbacks(cloudTick);cloudUpdates.postDelayed(cloudTick,30000);if(!worker.isShutdown())worker.execute(()->Reminders.check(this));}
  @Override public void onConfigurationChanged(android.content.res.Configuration configuration){super.onConfigurationChanged(configuration);if(safeArea!=null)safeArea.requestApplyInsets();}
  @Override protected void onPause(){cloudUpdates.removeCallbacks(cloudTick);super.onPause();}
  @Override protected void onDestroy(){updates.removeCallbacks(refreshTask);if(paisaConnectivity!=null&&networkChanges!=null)try{paisaConnectivity.unregisterNetworkCallback(networkChanges);}catch(RuntimeException ignored){}unregisterReceiver(changes);worker.shutdown();if(restorePassword!=null)Arrays.fill(restorePassword,'\0');if(web!=null)web.destroy();super.onDestroy();}
  @Override public void onBackPressed(){web.evaluateJavascript("window.paisaBack && window.paisaBack()",v->{if(!"true".equals(v))super.onBackPressed();});}
  public void refresh(){if(!loaded)return;runOnUiThread(()->{web.evaluateJavascript("window.paisaRefresh && window.paisaRefresh()",null);if(openBudget){openBudget=false;web.evaluateJavascript("window.paisaGoBudget && window.paisaGoBudget()",null);}if(requestedId!=null&&!requestedId.isEmpty()){String id=requestedId;requestedId="";web.evaluateJavascript("window.paisaOpen && window.paisaOpen("+JSONObject.quote(id)+")",null);}if(!pendingEmail.isEmpty()){String text=pendingEmail;pendingEmail="";web.evaluateJavascript("window.paisaImportText && window.paisaImportText("+JSONObject.quote(text)+")",null);}});}
  public void tell(String message){runOnUiThread(()->{if(loaded)web.evaluateJavascript("window.paisaNotice && window.paisaNotice("+JSONObject.quote(message==null?"Please try again":message)+")",null);});}
+ private SharedPreferences trackingSetup(){return getSharedPreferences("paisa-onboarding",MODE_PRIVATE);}
  boolean shouldOfferTrackingSetup(){
   if(!Intent.ACTION_MAIN.equals(getIntent().getAction())
-    || getSharedPreferences("paisa-onboarding",MODE_PRIVATE).getBoolean("trackingComplete",false))return false;
+    || trackingSetup().getBoolean("trackingComplete",false))return false;
   try{
    android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0);
    return info.firstInstallTime==info.lastUpdateTime;
   }catch(PackageManager.NameNotFoundException e){return false;}
  }
  void finishTrackingSetup(){
-  getSharedPreferences("paisa-onboarding",MODE_PRIVATE).edit().putBoolean("trackingComplete",true).apply();
+  trackingSetup().edit().putBoolean("trackingComplete",true).apply();
  }
  public void requestSms(){
   runOnUiThread(()->new AlertDialog.Builder(this).setTitle("Automatic SMS tracking")
@@ -73,15 +77,87 @@ public class MainActivity extends Activity {
    .setPositiveButton("Allow SMS",(d,w)->requestSmsAccess()).setNegativeButton("Later",null).show());
  }
  void requestSmsAccess(){
+  runOnUiThread(()->askForSmsPermissions(SMS_PERMISSION));
+ }
+ void requestSetupSms(){
   runOnUiThread(()->{
-   ArrayList<String> missing=new ArrayList<>();
-   for(String permission:new String[]{Manifest.permission.RECEIVE_SMS,Manifest.permission.READ_SMS})
-    if(checkSelfPermission(permission)!=PackageManager.PERMISSION_GRANTED)missing.add(permission);
-   if(missing.isEmpty()){
-    Store.captureHere(this);
-    refresh();
-    tell("SMS tracking is enabled.");
-   }else requestPermissions(missing.toArray(new String[0]),10);
+   String state=setupSmsScanStatus();
+   if(!shouldOfferTrackingSetup()&&!state.equals("failed")){
+    askForSmsPermissions(SMS_PERMISSION);
+    return;
+   }
+   trackingSetup().edit().putString("smsPermissionWorkspace",Store.activeKey(this)).apply();
+   askForSmsPermissions(SETUP_SMS_PERMISSION);
+  });
+ }
+ private void askForSmsPermissions(int request){
+  ArrayList<String> missing=new ArrayList<>();
+  for(String permission:new String[]{Manifest.permission.RECEIVE_SMS,Manifest.permission.READ_SMS})
+   if(checkSelfPermission(permission)!=PackageManager.PERMISSION_GRANTED)missing.add(permission);
+  if(missing.isEmpty()){
+   finishSmsPermissionRequest(request);
+   refresh();
+  }else requestPermissions(missing.toArray(new String[0]),request);
+ }
+ private void finishSmsPermissionRequest(int request){
+  SharedPreferences setup=trackingSetup();
+  if(request==SETUP_SMS_PERMISSION){
+   String workspace=setup.getString("smsPermissionWorkspace","");
+   setup.edit().remove("smsPermissionWorkspace").apply();
+   if(!workspace.equals(Store.activeKey(this)))return;
+  }
+  boolean receive=checkSelfPermission(Manifest.permission.RECEIVE_SMS)==PackageManager.PERMISSION_GRANTED;
+  boolean read=checkSelfPermission(Manifest.permission.READ_SMS)==PackageManager.PERMISSION_GRANTED;
+  if(receive||read)Store.captureHere(this);
+  if(read&&request==SETUP_SMS_PERMISSION&&beginSetupSmsScan())return;
+  tell(receive&&read?"SMS tracking is enabled.":receive?"New SMS tracking is on. Inbox import needs SMS read access.":read?"SMS import is available. Live tracking needs SMS receive access.":"SMS tracking is off. You can still add payments manually.");
+ }
+ String setupSmsScanStatus(){
+  SharedPreferences setup=trackingSetup();
+  return Store.activeKey(this).equals(setup.getString("smsScanWorkspace",""))?setup.getString("smsScanState",""):"";
+ }
+ private boolean beginSetupSmsScan(){
+  SharedPreferences setup=trackingSetup();
+  String state=setup.getString("smsScanState","");
+  if(state.equals("complete")||state.equals("scanning"))return false;
+  String workspace=Store.activeKey(this);
+  if(state.equals("failed")&&!workspace.equals(setup.getString("smsScanWorkspace","")))return false;
+  long since=state.equals("failed")?setup.getLong("smsScanSince",0):ZonedDateTime.now().minusMonths(2).toInstant().toEpochMilli();
+  setup.edit().putLong("smsScanSince",since).putString("smsScanWorkspace",workspace)
+   .putString("smsScanState","scanning").apply();
+  resumeSetupSmsScan();
+  return true;
+ }
+ private void resumeSetupSmsScan(){
+  if(setupSmsRunning||!setupSmsScanStatus().equals("scanning")||!Store.captureIsActive(this))return;
+  SharedPreferences setup=trackingSetup();
+  if(checkSelfPermission(Manifest.permission.READ_SMS)!=PackageManager.PERMISSION_GRANTED){
+   setup.edit().putString("smsScanState","failed").apply();
+   return;
+  }
+  setupSmsRunning=true;
+  Context context=getApplicationContext();
+  String workspace=setup.getString("smsScanWorkspace","");
+  long since=setup.getLong("smsScanSince",0);
+  worker.execute(()->{
+   String state="failed";
+   try{
+    if(since<=0)throw new IllegalStateException("Missing SMS import date");
+    int changed=SmsInbox.scan(context,workspace,since,Integer.MAX_VALUE);
+    state="complete";
+    if(changed>0)Reminders.check(context);
+   }catch(Exception ignored){
+    // The existing capture identities make retries safe after a partially completed scan.
+   }
+   final String result=state;
+   runOnUiThread(()->{
+    setup.edit().putString("smsScanState",result).apply();
+    setupSmsRunning=false;
+    context.sendBroadcast(new Intent("in.paisa.DATA_CHANGED").setPackage(context.getPackageName()));
+    if(!isDestroyed()&&workspace.equals(Store.activeKey(this)))tell(result.equals("complete")
+     ?"SMS scan complete. Review captured entries in Paisa."
+     :"SMS scan stopped. You can retry in Tracking & reminders.");
+   });
   });
  }
  public void requestNotificationPermission(){
@@ -127,12 +203,7 @@ public class MainActivity extends Activity {
  }
  @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){
   super.onRequestPermissionsResult(request,permissions,grants);
-  if(request==10){
-   boolean receive=checkSelfPermission(Manifest.permission.RECEIVE_SMS)==PackageManager.PERMISSION_GRANTED;
-   boolean read=checkSelfPermission(Manifest.permission.READ_SMS)==PackageManager.PERMISSION_GRANTED;
-   if(receive||read)Store.captureHere(this);
-   tell(receive&&read?"SMS tracking is enabled.":receive?"New SMS tracking is on. Inbox import needs SMS read access.":read?"SMS import is available. Live tracking needs SMS receive access.":"SMS tracking is off. You can still add payments manually.");
-  }
+  if(request==SMS_PERMISSION||request==SETUP_SMS_PERMISSION)finishSmsPermissionRequest(request);
   if(request==11){
    boolean allowed=getSystemService(NotificationManager.class).areNotificationsEnabled();
    tell(allowed?"Paisa alerts are enabled.":"Paisa alerts are off.");

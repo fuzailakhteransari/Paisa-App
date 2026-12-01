@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.1
+
+- Automatically import two months of supported bank SMS after inbox access is granted in Android onboarding.
+- Show scan status during setup and make interrupted imports safe to resume or retry.
+
 ## 1.2.0
 
 - Recognize more Indian bank, card and payment service SMS senders and common INR transaction formats.

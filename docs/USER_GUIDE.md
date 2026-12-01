@@ -59,7 +59,7 @@ The selected range applies to Home spending/category totals, Activity rows, matc
 
 ## One-time setup
 
-1. **SMS:** On first launch, choose **Allow SMS** in the optional setup sheet. Once access is granted, you can choose **Import last 30 days**. **Skip for now** opens manual tracking.
+1. **SMS:** On first launch, choose **Allow SMS** in the optional setup sheet. Paisa automatically scans the last two months of available inbox SMS for supported bank alerts after you grant permission during setup. **Skip for now** opens manual tracking. The separate **Import last 30 days** option remains available in Tracking & reminders.
 2. **Gmail/bank alerts:** Choose **Enable Gmail alerts** and grant Paisa Notification access in Android Settings. Use **Settings → Tracking** to choose additional bank or payment apps later. **Allow Paisa alerts** is a separate choice for payment review prompts and reminders.
 3. **Accounts/Cash:** Settings → Accounts → enter an opening/corrected balance and its effective date/time if your history is incomplete. Choose the correct account for manual spends. For a transfer, select distinct source and destination accounts.
 4. **Budget:** Tap **Add budget**, enter an amount and choose **Overall**, **Category**, or **Note or tag**. Use a phrase such as “weekend trip” or a tag such as `#fuel`. Use **Change cycle** for a different monthly start day.
