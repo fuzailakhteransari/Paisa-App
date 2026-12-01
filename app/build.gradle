@@ -1,0 +1,31 @@
+plugins { id 'com.android.application' }
+def syncOrigin = providers.gradleProperty('paisaSyncOrigin').orElse(providers.environmentVariable('PAISA_ORIGIN')).orElse('').get()
+if (syncOrigin && !(syncOrigin ==~ /https:\/\/[a-zA-Z0-9.-]+(?::[0-9]{1,5})?/)) {
+    throw new GradleException('paisaSyncOrigin must be a canonical HTTPS origin without a path or trailing slash')
+}
+android {
+    namespace 'in.paisa.personal'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'in.paisa.personal'
+        minSdk 26
+        targetSdk 35
+        versionCode 18
+        versionName '1.0.2'
+        buildConfigField 'String', 'PAISA_SYNC_ORIGIN', '"' + syncOrigin + '"'
+    }
+    buildFeatures { buildConfig true }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
+    buildTypes { debug { minifyEnabled false }; release { minifyEnabled false } }
+    testOptions {
+        unitTests.includeAndroidResources = true
+        unitTests.all {
+            systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
+            jvmArgs '--add-opens=java.base/java.lang=ALL-UNNAMED', '--add-opens=java.base/java.util=ALL-UNNAMED', '--add-opens=java.base/java.io=ALL-UNNAMED', '--add-opens=java.base/java.net=ALL-UNNAMED', '--add-opens=java.base/java.security=ALL-UNNAMED', '--add-opens=java.base/java.text=ALL-UNNAMED', '--add-opens=java.base/jdk.internal.access=ALL-UNNAMED'
+        }
+    }
+}
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.18'
+}

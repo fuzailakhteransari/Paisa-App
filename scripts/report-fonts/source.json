@@ -1,0 +1,18 @@
+{
+  "FontSource": "https://github.com/notofonts/noto-fonts/tree/ffebf8c1ee449e544955a7e813c54f9b73848eac",
+  "FontSha256": "385E78E6359A9D88A0F243D53B1209D7548361BA2194E2B9EC779BCAA7E8949D",
+  "Files": [
+    {
+      "Name": "NotoSans-Bold.ttf",
+      "Sha256": "C976E4B1B99EDC88775377FCC21692CA4BFA46B6D6CA6522BFDA505B28FF9D6A"
+    },
+    {
+      "Name": "NotoSans-Regular.ttf",
+      "Sha256": "B85C38ECEA8A7CFB39C24E395A4007474FA5A4FC864F6EE33309EB4948D232D5"
+    },
+    {
+      "Name": "NotoSansDevanagari-Regular.ttf",
+      "Sha256": "385E78E6359A9D88A0F243D53B1209D7548361BA2194E2B9EC779BCAA7E8949D"
+    }
+  ]
+}

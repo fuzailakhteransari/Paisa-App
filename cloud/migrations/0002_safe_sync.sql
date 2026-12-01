@@ -1,0 +1,6 @@
+CREATE TABLE paisa_workspaces (uid TEXT PRIMARY KEY NOT NULL, min_writer INTEGER NOT NULL DEFAULT 1, generation TEXT NOT NULL DEFAULT '', cleared_at INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE paisa_pins (uid TEXT NOT NULL, revision INTEGER NOT NULL, reason TEXT NOT NULL, expires INTEGER NOT NULL, PRIMARY KEY(uid,revision));
+CREATE TABLE paisa_operations (uid TEXT NOT NULL, id TEXT NOT NULL, revision INTEGER NOT NULL, hash TEXT NOT NULL, bytes INTEGER NOT NULL, parts INTEGER NOT NULL, updated INTEGER NOT NULL, entry_count INTEGER NOT NULL, PRIMARY KEY(uid,id));
+ALTER TABLE paisa_uploads ADD protocol INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE paisa_uploads ADD generation TEXT NOT NULL DEFAULT '';
+ALTER TABLE paisa_uploads ADD operation_id TEXT NOT NULL DEFAULT '';

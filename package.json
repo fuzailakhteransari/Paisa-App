@@ -1,0 +1,32 @@
+{
+  "name": "paisa-android",
+  "version": "1.0.2",
+  "private": true,
+  "description": "Local-first Android expense tracker with optional Google backup and web sync.",
+  "scripts": {
+    "test": "npm run test:core && npm run test:native && npm run test:real && npm run test:cloud && npm run test:ui && npm run test:web && npm run test:reports && npm run test:account && npm run test:safe",
+    "test:core": "node tests/core.test.cjs && node tests/finance-v3.test.cjs && node tests/search.test.cjs",
+    "test:native": "node scripts/test-native.cjs",
+    "test:ui": "node scripts/test-ui.cjs",
+    "test:real": "node scripts/test-real-sms.cjs",
+    "test:cloud": "node scripts/prepare-shared-core.cjs && node tests/cloud-storage.test.cjs && node tests/account.test.cjs && node scripts/test-sync-native.cjs",
+    "test:web": "node tests/cloud-web.test.cjs",
+    "build:web": "node scripts/prepare-web.cjs",
+    "vendor:reports": "node scripts/prepare-report-vendor.cjs",
+    "test:reports": "node tests/reports.test.cjs && node scripts/test-reports-ui.cjs",
+    "test:account": "node tests/account.test.cjs && node tests/account-web.test.cjs",
+    "test:safe": "node tests/safe-sync.test.cjs && node tests/protocol.test.cjs && node tests/safe-sync-web.test.cjs",
+    "check:public": "node scripts/check-public-source.cjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  },
+  "dependencies": {
+    "exceljs": "4.4.0",
+    "google-auth-library": "11.3.2",
+    "pdfmake": "0.3.15"
+  }
+}
