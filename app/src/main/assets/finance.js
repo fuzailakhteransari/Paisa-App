@@ -88,10 +88,11 @@
  const fuelWords=new Set(['fuel','petrol']);
  const tagStopWords=new Set('a an the and or to of in on at for from with is was were this that my me i it as by ko ka ki ke k saath sath mein ne se pe par liye diya diye di tha thi itne itna kra kiya kar kr kare hua hui'.split(' '));
  function searchTokens(value){return (String(value||'').normalize('NFKC').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu)||[]).map(word=>fuelWords.has(word)?'fuel':word);}
- function noteTags(note,limit=8){
+ function noteTags(note,limit=8,explicitOnly=false){
   const found=new Map();
   for(const match of String(note||'').matchAll(/#?[\p{L}][\p{L}\p{M}\p{N}_-]*/gu)){
-   const raw=match[0],label=raw.replace(/^#/,''),words=searchTokens(label),key=words.join(' ');
+   const raw=match[0];if(explicitOnly&&!raw.startsWith('#'))continue;
+   const label=raw.replace(/^#/,''),words=searchTokens(label),key=words.join(' ');
    if(!key||key.length<2||key.length>40||!raw.startsWith('#')&&words.every(word=>tagStopWords.has(word)))continue;
    if(!found.has(key))found.set(key,{key,label:key==='fuel'?'Fuel':label});
    if(found.size===limit)break;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.4
+
+- Send an Android review prompt for each new live payment capture, including repeat merchants and incoming payments.
+- Offer saved merchant categories as suggestions and show frequently used notes and tags in the payment form.
+- Keep newly captured expenses and income uncategorized until the user chooses a category.
+
 ## 1.2.3
 
 - Show a compact Home reminder beneath Net Spending until Android payment capture is active.

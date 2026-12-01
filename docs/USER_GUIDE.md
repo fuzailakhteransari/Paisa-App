@@ -24,7 +24,9 @@ Version 0.3.2 supports HDFC purchase SMS beginning with `Txn Rs… On HDFC Bank 
 
 ## Notes, tags and search totals
 
-Use **Notes & tags** while reviewing or editing a payment. Write a sentence naturally, such as a lunch with a person or a petrol purchase. The original note is preserved. Tags are derived locally, so old notes work immediately without re-entering them. Add an optional `#tag` when useful.
+Use **Notes & tags** while reviewing or editing a payment. Your notes stay searchable. Tap a frequent note or tag to add it to the draft, or type a `#tag` yourself. Save the entry to keep your changes.
+
+Each new live payment capture can send **What was it for?** on Android when Paisa notifications are enabled. The review shows categories you use often. A remembered recipient's category appears as a suggestion and is applied when you choose it. Historical imports and duplicate alerts use the existing review flow.
 
 In **Activity**, search a name, note word, category, description, amount or hashtag. Partial names work while typing, and multiple words narrow the result. Fuel and petrol are grouped. Open **Browse note tags** to tap an existing note keyword. The keyboard Search action hides the keyboard and reveals the result summary.
 

@@ -50,7 +50,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  await page.locator('[data-period="all"]').click();await page.locator('#clearSearch').click();
  await page.locator('.tag-browser summary').click();check(await page.locator('[data-tag="Alice"]').count()===1,'old note words appear as deduplicated browseable tags');
  await page.locator('[data-tag="Alice"]').click();check(await total('spent')==='₹1,400','tap a note tag to search');
- await page.locator('[data-entry="s1"]').click();check((await page.locator('.note-tags').textContent()).includes('#Alice'),'edit form derives note tags without rewriting notes');
+ await page.locator('[data-entry="s1"]').click();check(!(await page.locator('.note-tags').textContent()).includes('#Alice')&&(await page.locator('#fNote').inputValue()).includes('Alice'),'edit keeps searchable note words without assigning tags');
  await page.locator('#fNote').fill('Alice at sample restaurant #weekend');check((await page.locator('.note-tags').textContent()).includes('#weekend'),'optional hashtag preview updates as notes are typed');
  await page.getByRole('button',{name:'Save entry',exact:true}).click();await page.reload();
  check(await page.evaluate(()=>JSON.parse(localStorage.getItem('paisa-preview')).entries.find(e=>e.id==='s1').note)==='Alice at sample restaurant #weekend','full note and hashtag persist after reload');

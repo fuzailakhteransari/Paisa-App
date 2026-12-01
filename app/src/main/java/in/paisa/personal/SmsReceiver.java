@@ -25,13 +25,13 @@ public class SmsReceiver extends BroadcastReceiver {
         if(!Store.captureIsActive(c))return;
         if(Build.VERSION.SDK_INT>=33&&c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return;
         NotificationManager nm=c.getSystemService(NotificationManager.class);
+        if(!nm.areNotificationsEnabled())return;
         nm.createNotificationChannel(new NotificationChannel("review","Payment categories",NotificationManager.IMPORTANCE_DEFAULT));
         Intent open=new Intent(c,MainActivity.class).putExtra("entryId",row.optString("id")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         int id=row.optString("id").hashCode();
         PendingIntent pi=PendingIntent.getActivity(c,id,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         String amount=String.format(Locale.forLanguageTag("en-IN"),"₹%,.2f",row.optLong("amount")/100.0);
-        String message=row.optString("kind").equals("income")?"What was this money received for?":"What was this payment for?";
-        Notification n=new Notification.Builder(c,"review").setSmallIcon(in.paisa.personal.R.drawable.ic_paisa).setContentTitle(amount+" · "+row.optString("title")).setContentText(message+" Tap to review.").setContentIntent(pi).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).addAction(new Notification.Action.Builder(null,"Choose category",pi).build()).build();
-        nm.notify(id,n);
+        Notification n=new Notification.Builder(c,"review").setSmallIcon(in.paisa.personal.R.drawable.ic_paisa).setContentTitle(amount+" · "+row.optString("title")).setContentText("What was it for? Tap to review.").setContentIntent(pi).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).addAction(new Notification.Action.Builder(null,"Review payment",pi).build()).build();
+        try{nm.notify(id,n);}catch(SecurityException ignored){/* Android can revoke permission before delivery. */}
     }
 }

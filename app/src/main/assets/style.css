@@ -134,3 +134,9 @@ textarea:focus-visible,summary:focus-visible{outline:3px solid var(--green-text)
 #sheet.permission-sheet #formError:empty{display:none}
 @media(max-width:360px){#sheet.setup-sheet{padding:15px}.setup-source{padding:9px;gap:8px}.setup-source-icon{width:29px;height:29px}.setup-source-actions{gap:0 8px}}
 @media(prefers-reduced-motion:reduce){#sheet.setup-sheet{animation:none}}
+.entry-suggestions{display:grid;gap:7px;margin-top:10px}
+.entry-suggestions>strong{font-size:.78rem;color:var(--muted)}
+.suggestion-list{display:flex;flex-wrap:wrap;gap:6px}
+.suggestion-chip{min-height:44px;max-width:100%;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--green-text);font-size:.82rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.suggestion-chip:hover{background:var(--soft)}
+.review-category-suggestions{margin-top:0}

@@ -46,6 +46,7 @@ public final class Capture {
         String key=workspace!=null?workspace:source.equals("Email")&&!notify?Store.activeKey(context):Store.captureKey(context);
         try(Store store=new Store(context,key)){
             android.database.sqlite.SQLiteDatabase db=store.getWritableDatabase();db.beginTransaction();
+            JSONObject newPayment;
             try {
                 if(parsed!=null){
                     JSONObject sync=store.syncMetadata();
@@ -75,8 +76,9 @@ public final class Capture {
                     }
                     db.setTransactionSuccessful();return revised;
                 }
-                String learned=store.learned(parsed.merchantKey);
-                if(parsed.kind.equals("expense")&&!learned.isEmpty()){parsed.category=learned;parsed.pending=false;}
+                // Keep the detected transaction type for accounting. Its purpose needs confirmation.
+                if(parsed.kind.equals("expense")||parsed.kind.equals("income")||parsed.kind.equals("refund"))parsed.category="Unsorted";
+                parsed.pending=true;
                 if(prior!=null){
                     boolean revised=false;
                     if(repair||(source.equals("SMS")&&CapturePolicy.unreviewed(prior)&&prior.optInt("parserRevision")<SmsParser.REVISION)){
@@ -107,7 +109,7 @@ public final class Capture {
                 JSONObject row=new JSONObject().put("id",UUID.randomUUID().toString()).put("amount",parsed.amount).put("kind",parsed.kind).put("title",parsed.title).put("category",parsed.category)
                     .put("account",parsed.account).put("accountId",parsed.accountId).put("toAccountId",parsed.transferTarget.isEmpty()?parsed.cardAccountId:parsed.transferTarget)
                     .put("person","").put("loanId","").put("subId","").put("cardId","").put("date",date)
-                    .put("pending",parsed.pending||source.equals("Email")&&learned.isEmpty()||candidate!=null).put("source",source).put("sourcePackage",source.equals("SMS")?"":sender)
+                    .put("pending",true).put("source",source).put("sourcePackage",source.equals("SMS")?"":sender)
                     .put("sources",new JSONArray().put(source)).put("note","").put("merchantKey",parsed.merchantKey).put("reference",parsed.reference).put("bank",parsed.bank).put("parserRevision",SmsParser.REVISION);
                 if(inbox)row.put("inboxImport",true);
                 if(candidate!=null)row.put("duplicateOf",candidate.optString("id"));
@@ -119,11 +121,12 @@ public final class Capture {
                     long distance=Math.abs(java.time.LocalDate.parse(sub.optString("nextDue")).toEpochDay()-java.time.Instant.ofEpochMilli(date).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay());
                     if(same&&parsed.amount==sub.optLong("amount")&&distance<=(sub.optString("cycle").equals("weekly")?2:5)){if(matched!=null){matched=null;break;}matched=sub;}
                 }
-                if(matched!=null){row.put("subId",matched.getString("id")).put("category",matched.optString("category",parsed.category));matched.put("nextDue",Ledger.nextDue(matched,date)).put("lastPaidAt",date);store.put("subscriptions",matched);}
+                if(matched!=null){row.put("subId",matched.getString("id"));matched.put("nextDue",Ledger.nextDue(matched,date)).put("lastPaidAt",date);store.put("subscriptions",matched);}
                 store.add(row,null);store.markSeen(scope+parsed.fingerprint,row.getString("id"));if(!rawIdentity.isEmpty())store.markSeen(rawIdentity,row.getString("id"));db.setTransactionSuccessful();
-                if(notify&&row.optBoolean("pending"))SmsReceiver.sendNotification(context,row);
-                return true;
+                newPayment=row;
             }finally{db.endTransaction();changed(context);}
+            if(notify)SmsReceiver.sendNotification(context,newPayment);
+            return true;
         }catch(Exception failure){
             if(workspace!=null&&!repair)throw new IllegalStateException("Could not save inbox entry",failure);
             return false;
