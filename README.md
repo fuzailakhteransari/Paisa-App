@@ -22,7 +22,7 @@
 | Feature | How it helps |
 | --- | --- |
 | **Capture and review payments** | Capture supported bank SMS and selected bank, payment app or Gmail notifications. Add a category and a note, remember a merchant or review a possible duplicate. |
-| **See where your money went** | Check spending by day, week, month or custom date range. Search notes and tags to see matching totals, and set monthly or category budgets. |
+| **See where your money went** | Check spending by day, week, month or custom date range. Search notes and tags to see matching totals, and set monthly limits for overall spending, a category, or a note or tag. |
 | **Track accounts, loans and bills** | View bank, card and cash history. Link loan repayments and transfers, and set reminders for bills and subscriptions. |
 | **Export and recover your records** | Export filtered activity to Excel, PDF or CSV, correct entries in bulk, and save full password-encrypted backups on Android. |
 
@@ -36,7 +36,7 @@ With a configured Paisa cloud service, sign in with Google to use the same recor
 
 1. Open the [latest release](../../releases/latest) and download the APK for Android 8 or later.
 2. Install it and add your first entry. To enable automatic capture, open **App settings → Tracking & reminders** and choose which permissions to grant.
-3. Find totals in **Home**, search and export from **Activity**, and set limits under **App settings → Budgets**.
+3. Find totals in **Home**, search and export from **Activity**, and set limits in **Budget**.
 
 The public APK is development-signed and works in local mode out of the box. An in-place update requires a matching signing certificate. [Install and update guide](docs/USER_GUIDE.md#install-or-update)
 

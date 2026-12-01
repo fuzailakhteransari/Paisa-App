@@ -1,6 +1,6 @@
 # Paisa user guide
 
-Use Home to check spending, Activity to search and export records, Loans to track repayments, and Bills to manage due dates.
+Use Home to check spending, Activity to search and export records, Budget to set limits, Loans to track repayments, and Bills to manage due dates.
 
 ## Install or update
 
@@ -58,10 +58,12 @@ The selected range applies to Home spending/category totals, Activity rows, matc
 1. **SMS:** Home → Enable SMS tracking, then Settings → Tracking → Import last 30 days. Permissions are optional; manual entries still work.
 2. **Gmail/bank alerts:** Settings → Tracking → select Gmail and your bank/payment apps, save, then open Android notification-access settings and enable Paisa. Permit Paisa to post notifications if you want review prompts and reminders. Android grants broad listener access; Paisa filters selected apps before extracting financial text.
 3. **Accounts/Cash:** Settings → Accounts → enter an opening/corrected balance and its effective date/time if your history is incomplete. Choose the correct account for manual spends. For a transfer, select distinct source and destination accounts.
-4. **Budgets:** Settings → Budgets → set a monthly limit and cycle start day. Add category limits only if useful. Enter zero to remove a category limit.
+4. **Budget:** Tap **Add budget**, enter an amount and choose **Overall**, **Category**, or **Note or tag**. Use a phrase such as “weekend trip” or a tag such as `#fuel`. Use **Change cycle** for a different monthly start day.
 5. **Subscriptions:** Settings → Subscriptions → add a schedule or review a recurring-payment suggestion. Use “Link / record payment” when paid; select an existing payment before creating a manual one.
 6. **Bills:** Bills → add a card statement or utility bill with a due date. Link actual payments or record them manually. These buttons record accounting; they never send money.
 7. **Backup:** Settings → Backup & export → create a full encrypted backup. Keep its password separately. CSV is for analysis, not full recovery.
+
+Each budget tracks matching net expenses in the current cycle. At 10% remaining or less, the remaining amount turns red and Android sends a low-budget notification once per budget per cycle if reminders and notifications are enabled. If spending exceeds the limit, Budget shows the amount over. Tap **Edit budget** to adjust or remove a limit.
 
 ## Reminder behaviour
 

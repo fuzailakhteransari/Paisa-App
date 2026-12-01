@@ -40,7 +40,38 @@
  function billRemaining(b,entries){return Math.max(0,b.amount-active(entries).filter(e=>e.kind==='card_payment'&&e.cardId===b.id||e.kind==='expense'&&e.billId===b.id||e.kind==='expense'&&e.billId===b.id).reduce((n,e)=>n+e.amount,0));}
  function accountFlow(e,id){if(e.duplicateOf||e.deleted||e.captureReview||e.syncHold)return 0;if(e.kind==='transfer')return (e.toAccountId===id?e.amount:0)-(e.accountId===id?e.amount:0);let n=e.accountId===id?(['income','borrow','receive','refund'].includes(e.kind)?1:-1)*e.amount:0;if(e.kind==='card_payment'&&e.toAccountId===id)n+=e.amount;return n;}
  function balance(a,entries){const snapshot=Number.isSafeInteger(a.snapshot),base=snapshot?a.snapshot:(a.opening||0),asOf=snapshot?(a.snapshotAt||0):(a.openingAt||0);return {amount:base+active(entries).reduce((sum,e)=>{const date=e.kind==='transfer'&&e.toAccountId===a.id?(e.creditDate||e.date):e.date;return sum+((snapshot?date>asOf:date>=asOf)?accountFlow(e,a.id):0);},0),asOf,source:snapshot?'Last SMS + later recorded entries':'Opening balance + recorded entries'};}
- function budgetStatus(data,anchor=Date.now()){const s=stats(data.entries,'month',anchor,data.settings,data.accounts),[start,end]=range('month',anchor,data.settings.cycleStartDay),rows=[];if(data.settings.monthBudget>0)rows.push({id:'total',name:'Monthly budget',limit:data.settings.monthBudget,spent:s.expense});for(const [name,limit] of Object.entries(data.settings.categoryBudgets||{}))if(limit>0)rows.push({id:name,name,limit,spent:s.categories[name]||0});return rows.map(b=>({...b,left:b.limit-b.spent,ratio:b.spent/b.limit,start,end}));}
+ // Keep scoped limits in the existing synced limit map so older clients preserve them.
+ // The reserved prefix exceeds the maximum length of a transaction category.
+ const NOTE_BUDGET_PREFIX='paisa:budget:v1:note-or-tag-text-selector:';
+ const noteBudgetTarget=id=>id.startsWith(NOTE_BUDGET_PREFIX)?id.slice(NOTE_BUDGET_PREFIX.length):'';
+ function noteBudgetKey(input){
+  const target=String(input||'').trim(),isTag=target.startsWith('#'),words=searchTokens(target);
+  if(!words.length||target.length>80)throw Error('Enter a note phrase or a tag of up to 80 characters.');
+  if(isTag&&!/^#[\p{L}][\p{L}\p{M}\p{N}_-]*$/u.test(target))throw Error('Enter one tag, such as #weekend-trip.');
+  const key=words.join(isTag?'-':' ');
+  if(isTag&&(words.join(' ').length<2||words.join(' ').length>40))throw Error('Use a tag of 2–40 characters.');
+  return NOTE_BUDGET_PREFIX+(isTag?'#':'')+key;
+ }
+ function matchesBudgetNote(note,target){
+  if(target.startsWith('#')){
+   const key=searchTokens(target).join(' ');
+   return noteTags(note,Infinity).some(tag=>tag.key===key);
+  }
+  return (' '+searchTokens(note).join(' ')+' ').includes(' '+target+' ');
+ }
+ function budgetStatus(data,anchor=Date.now()){
+  const {entries,settings,accounts}=data,[start,end]=range('month',anchor,settings.cycleStartDay);
+  const s=stats(entries,'month',anchor,settings,accounts),rows=[];
+  if(settings.monthBudget>0)rows.push({id:'total',type:'overall',name:'Overall budget',limit:settings.monthBudget,spent:s.expense});
+  const expenses=active(entries).filter(e=>e.date>=start&&e.date<end&&['expense','refund'].includes(e.kind));
+  for(const [id,limit] of Object.entries(settings.categoryBudgets||{})){
+   if(limit<=0)continue;
+   const target=noteBudgetTarget(id);
+   const spent=target?expenses.reduce((sum,e)=>sum+(matchesBudgetNote(e.note,target)?(e.kind==='refund'?-e.amount:e.amount):0),0):s.categories[id]||0;
+   rows.push({id,type:target?'note':'category',name:target||id,limit,spent});
+  }
+  return rows.map(b=>({...b,left:b.limit-b.spent,ratio:b.spent/b.limit,low:b.limit-b.spent<=Math.floor(b.limit/10),start,end}));
+ }
  function advanceDate(date,cycle,anchorDay){const d=localDate(date);if(cycle==='weekly'){d.setDate(d.getDate()+7);return day(d);}return day(cycleDate(d.getFullYear(),d.getMonth()+(cycle==='yearly'?12:1),anchorDay||d.getDate()));}
  function nextDue(sub,paidAt){let next=sub.nextDue,steps=0;const paid=day(paidAt),early=(localDate(next)-localDate(paid))/86400000;if(early>0&&early<=(sub.cycle==='weekly'?2:7))return advanceDate(next,sub.cycle,sub.anchorDay);while(next<=paid&&steps++<1200)next=advanceDate(next,sub.cycle,sub.anchorDay);return next;}
  function recurringCandidates(data){const groups={};for(const e of active(data.entries).filter(e=>e.kind==='expense'&&!e.subId)){const k=e.merchantKey||e.title.trim().toLowerCase();if(!k||/^(payment|upi payment)$/.test(k))continue;(groups[k]||=[]).push(e);}const out=[];for(const [k,rows] of Object.entries(groups)){if(data.subscriptions.some(s=>s.merchantKey===k||s.name.toLowerCase()===rows[0].title.toLowerCase()))continue;rows.sort((a,b)=>a.date-b.date);if(rows.length<2)continue;const a=rows.at(-2),b=rows.at(-1),days=(b.date-a.date)/86400000,cycle=days>=5&&days<=9?'weekly':days>=21&&days<=40?'monthly':days>=330&&days<=400?'yearly':'';if(!cycle||Math.abs(a.amount-b.amount)>Math.max(100,a.amount*.1))continue;out.push({name:b.title,amount:b.amount,cycle,merchantKey:k,nextDue:advanceDate(day(b.date),cycle,new Date(b.date).getDate()),anchorDay:new Date(b.date).getDate(),category:b.category,accountId:b.accountId});}return out;}
@@ -57,13 +88,13 @@
  const fuelWords=new Set(['fuel','petrol']);
  const tagStopWords=new Set('a an the and or to of in on at for from with is was were this that my me i it as by ko ka ki ke k saath sath mein ne se pe par liye diya diye di tha thi itne itna kra kiya kar kr kare hua hui'.split(' '));
  function searchTokens(value){return (String(value||'').normalize('NFKC').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu)||[]).map(word=>fuelWords.has(word)?'fuel':word);}
- function noteTags(note){
+ function noteTags(note,limit=8){
   const found=new Map();
   for(const match of String(note||'').matchAll(/#?[\p{L}][\p{L}\p{M}\p{N}_-]*/gu)){
    const raw=match[0],label=raw.replace(/^#/,''),words=searchTokens(label),key=words.join(' ');
    if(!key||key.length<2||key.length>40||!raw.startsWith('#')&&words.every(word=>tagStopWords.has(word)))continue;
    if(!found.has(key))found.set(key,{key,label:key==='fuel'?'Fuel':label});
-   if(found.size===8)break;
+   if(found.size===limit)break;
   }
   return [...found.values()];
  }
@@ -91,5 +122,5 @@
   return summary;
  }
  function editableEntry(row={}){return Object.fromEntries('amount kind title category note accountId toAccountId person loanId cardId billId subId date'.split(' ').map(key=>[key,row[key]??(['amount','date'].includes(key)?0:'')]));}
- const api={editableEntry,syncStatus,transferPair,transferMatch,transferPatches,searchTokens,noteTags,matchesQuery,tagIndex,searchSummary,TYPES,clone,day,active,paise,range,inRange,stats,loanPositions,debts,validateLedger,billRemaining,accountFlow,balance,budgetStatus,advanceDate,nextDue,recurringCandidates,normalize,validate};if(typeof module!=='undefined')module.exports=api;root.PaisaCore=api;
+ const api={editableEntry,syncStatus,transferPair,transferMatch,transferPatches,searchTokens,noteTags,matchesQuery,tagIndex,searchSummary,TYPES,clone,day,active,paise,range,inRange,stats,loanPositions,debts,validateLedger,billRemaining,accountFlow,balance,budgetStatus,noteBudgetKey,noteBudgetTarget,advanceDate,nextDue,recurringCandidates,normalize,validate};if(typeof module!=='undefined')module.exports=api;root.PaisaCore=api;
 })(typeof window==='undefined'?globalThis:window);

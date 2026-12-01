@@ -1,6 +1,6 @@
 {
   "name": "paisa-android",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "private": true,
   "description": "Local-first Android expense tracker with optional Google backup and web sync.",
   "scripts": {

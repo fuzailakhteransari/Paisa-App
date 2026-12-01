@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0
+
+- Add a dedicated Budget tab with overall, category, and note or tag limits.
+- Show low balances at 10% remaining, warn on Android, and show the amount over budget.
+
 ## 1.0.3
 
 - Show captured entries awaiting review for the selected period.
