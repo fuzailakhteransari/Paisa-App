@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1
+
+- Guide fresh Android installs through optional SMS capture, Gmail payment alerts, and Paisa notification access.
+
 ## 1.1.0
 
 - Add a dedicated Budget tab with overall, category, and note or tag limits.

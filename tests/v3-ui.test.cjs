@@ -67,5 +67,40 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  const demoPage=await context.newPage();await demoPage.clock.setFixedTime(new Date('2026-11-18T12:00:00+05:30'));await demoPage.goto('http://127.0.0.1:8774/?demo=1');check(await demoPage.locator('.budget-peek .fill').evaluate(e=>Math.abs(e.getBoundingClientRect().width/e.parentElement.getBoundingClientRect().width-.68748)<.01),'budget bar matches actual spend ratio under CSP');await demoPage.screenshot({path:path.resolve(__dirname,'../test-results/home.png')});await demoPage.locator('#settings').click();await demoPage.locator('#accountSettings').click();await demoPage.locator('[data-menu=budgets]').click();await demoPage.screenshot({path:path.resolve(__dirname,'../test-results/budgets.png')});
  for(const viewport of [{width:320,height:740},{width:375,height:812},{width:844,height:390},{width:768,height:1024}]){await demoPage.setViewportSize(viewport);for(const name of ['accounts','tracking','budgets','subscriptions']){await demoPage.locator('#settings').click();await demoPage.locator('#accountSettings').click();await demoPage.locator(`[data-menu=${name}]`).click();check(await demoPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`${name} fits ${viewport.width}px`);}}
  await demoPage.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});await demoPage.setViewportSize({width:375,height:812});await demoPage.locator('#addEntry').click();check(await demoPage.locator('#sheet').isVisible(),'dark mode entry form');await demoPage.locator('#closeSheet').click();await demoPage.evaluate(()=>document.documentElement.style.fontSize='24px');check(await demoPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'large text no horizontal overflow');check(errors.length===0,'no browser runtime errors: '+errors.join(';'));
+ const fresh=await context.newPage();
+ await fresh.setViewportSize({width:320,height:760});
+ await fresh.addInitScript(()=>{
+  const state={entries:[],settings:{captureNotifications:false,emailApps:['com.google.android.gm'],bankApps:[]},sms:false,readSms:false,notifications:false,notificationAccess:false,native:true,captureWorkspace:true};
+  window.fixture=state;window.setupCalls=[];
+  window.PaisaAndroid={
+   getData:()=>JSON.stringify({...state,offerTrackingSetup:sessionStorage.getItem('tracking-finished')!=='yes'}),
+   setupSms:()=>setupCalls.push('sms'),
+   setupGmail:()=>setupCalls.push('gmail'),
+   notificationPermission:()=>setupCalls.push('reminders'),
+   saveSettings:raw=>{Object.assign(state.settings,JSON.parse(raw));return '{"ok":true}';},
+   finishTrackingSetup:()=>{sessionStorage.setItem('tracking-finished','yes');}
+  };
+ });
+ await fresh.goto('http://127.0.0.1:8774/');
+ check(await fresh.getByRole('heading',{name:'Set up automatic tracking'}).isVisible(),'fresh Android install opens the optional setup sheet');
+ check(await fresh.evaluate(()=>setupCalls.length===0),'first launch does not request permission before a choice');
+ check(await fresh.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'setup fits a small screen');
+ await fresh.locator('#setupSms').click();await fresh.evaluate(()=>paisaRefresh());
+ check(await fresh.evaluate(()=>setupCalls.join(',')==='sms')&&await fresh.locator('#setupSmsStatus').textContent()==='Off','SMS asks independently and denial leaves it off');
+ await fresh.evaluate(()=>{fixture.sms=true;fixture.readSms=true;paisaRefresh();});
+ check(await fresh.locator('#setupSmsStatus').textContent()==='On'&&await fresh.locator('#setupImportSms').isVisible(),'granted SMS shows status and optional inbox import');
+ await fresh.locator('#setupGmail').click();
+ check(await fresh.evaluate(()=>fixture.settings.captureNotifications&&setupCalls.join(',')==='sms,gmail'),'Gmail sets selected capture and opens Android access independently');
+ check(await fresh.locator('#setupGmailStatus').textContent()==='Off','Gmail remains off until Android grants notification access');
+ await fresh.evaluate(()=>{fixture.notificationAccess=true;paisaRefresh();});
+ check(await fresh.locator('#setupGmailStatus').textContent()==='On','Gmail shows on after returning from Android settings');
+ await fresh.locator('#setupReminders').click();
+ check(await fresh.evaluate(()=>setupCalls.join(',')==='sms,gmail,reminders'),'Paisa notification permission has its own action');
+ await fresh.locator('#skipTrackingSetup').click();
+ await fresh.waitForFunction(()=>sessionStorage.getItem('tracking-finished')==='yes');
+ await fresh.reload();
+ check(!await fresh.locator('#sheet').isVisible(),'skipping setup persists across restart');
+ await fresh.locator('#addEntry').click();
+ check(await fresh.getByRole('heading',{name:'New entry'}).isVisible(),'manual entry is available after skipping setup');
  await browser.close();console.log(`${checks} upgrade UI / persistence / responsive checks passed`);
 })().catch(e=>{console.error(e);process.exit(1);});

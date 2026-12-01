@@ -56,9 +56,65 @@ public class MainActivity extends Activity {
  @Override public void onBackPressed(){web.evaluateJavascript("window.paisaBack && window.paisaBack()",v->{if(!"true".equals(v))super.onBackPressed();});}
  public void refresh(){if(!loaded)return;runOnUiThread(()->{web.evaluateJavascript("window.paisaRefresh && window.paisaRefresh()",null);if(openBudget){openBudget=false;web.evaluateJavascript("window.paisaGoBudget && window.paisaGoBudget()",null);}if(requestedId!=null&&!requestedId.isEmpty()){String id=requestedId;requestedId="";web.evaluateJavascript("window.paisaOpen && window.paisaOpen("+JSONObject.quote(id)+")",null);}if(!pendingEmail.isEmpty()){String text=pendingEmail;pendingEmail="";web.evaluateJavascript("window.paisaImportText && window.paisaImportText("+JSONObject.quote(text)+")",null);}});}
  public void tell(String message){runOnUiThread(()->{if(loaded)web.evaluateJavascript("window.paisaNotice && window.paisaNotice("+JSONObject.quote(message==null?"Please try again":message)+")",null);});}
- public void requestSms(){runOnUiThread(()->new AlertDialog.Builder(this).setTitle("Automatic SMS tracking").setMessage("SMS permission provides inbox access. Supported financial messages are processed on this phone; OTPs and personal messages are not uploaded or retained. Permission is optional. You can still add entries manually.").setPositiveButton("Allow SMS",(d,w)->{Store.captureHere(this);ArrayList<String> list=new ArrayList<>();for(String p:new String[]{Manifest.permission.RECEIVE_SMS,Manifest.permission.READ_SMS})if(checkSelfPermission(p)!=PackageManager.PERMISSION_GRANTED)list.add(p);if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)list.add(Manifest.permission.POST_NOTIFICATIONS);if(!list.isEmpty())requestPermissions(list.toArray(new String[0]),10);else tell("SMS tracking permission enabled");}).setNegativeButton("Later",null).show());}
- public void requestNotificationPermission(){runOnUiThread(()->{if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},11);else tell("Notification permission enabled");});}
- public void requestNotificationAccess(){runOnUiThread(()->new AlertDialog.Builder(this).setTitle("Bank & Gmail payment alerts").setMessage("Android notification access is broad. Paisa filters only the apps you selected, processes supported financial alerts locally, and ignores other notifications. Gmail tracking uses visible payment-email alerts; it does not log in to or sync your mailbox. Truncated alerts can be missed.").setPositiveButton("Open Android settings",(d,w)->startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))).setNegativeButton("Later",null).show());}
+ boolean shouldOfferTrackingSetup(){
+  if(!Intent.ACTION_MAIN.equals(getIntent().getAction())
+    || getSharedPreferences("paisa-onboarding",MODE_PRIVATE).getBoolean("trackingComplete",false))return false;
+  try{
+   android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0);
+   return info.firstInstallTime==info.lastUpdateTime;
+  }catch(PackageManager.NameNotFoundException e){return false;}
+ }
+ void finishTrackingSetup(){
+  getSharedPreferences("paisa-onboarding",MODE_PRIVATE).edit().putBoolean("trackingComplete",true).apply();
+ }
+ public void requestSms(){
+  runOnUiThread(()->new AlertDialog.Builder(this).setTitle("Automatic SMS tracking")
+   .setMessage("SMS permission provides inbox access. Supported financial messages are processed on this phone; OTPs and personal messages are not uploaded or retained. Permission is optional. You can still add entries manually.")
+   .setPositiveButton("Allow SMS",(d,w)->requestSmsAccess()).setNegativeButton("Later",null).show());
+ }
+ void requestSmsAccess(){
+  runOnUiThread(()->{
+   ArrayList<String> missing=new ArrayList<>();
+   for(String permission:new String[]{Manifest.permission.RECEIVE_SMS,Manifest.permission.READ_SMS})
+    if(checkSelfPermission(permission)!=PackageManager.PERMISSION_GRANTED)missing.add(permission);
+   if(missing.isEmpty()){
+    Store.captureHere(this);
+    refresh();
+    tell("SMS tracking is enabled.");
+   }else requestPermissions(missing.toArray(new String[0]),10);
+  });
+ }
+ public void requestNotificationPermission(){
+  runOnUiThread(()->{
+   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
+    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},11);
+   }else if(!getSystemService(NotificationManager.class).areNotificationsEnabled()){
+    try{startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));}
+    catch(ActivityNotFoundException e){tell("Open Android settings to allow Paisa alerts.");}
+   }else tell("Paisa alerts are enabled.");
+  });
+ }
+ public void requestNotificationAccess(){runOnUiThread(()->new AlertDialog.Builder(this).setTitle("Bank & Gmail payment alerts").setMessage("Android notification access is broad. Paisa filters only the apps you selected, processes supported financial alerts locally, and ignores other notifications. Gmail tracking uses visible payment-email alerts; it does not log in to or sync your mailbox. Truncated alerts can be missed.").setPositiveButton("Open Android settings",(d,w)->openNotificationAccess()).setNegativeButton("Later",null).show());}
+ void openNotificationAccess(){
+  runOnUiThread(()->{
+   if(Build.VERSION.SDK_INT>=30){
+    String component=new ComponentName(this,CaptureService.class).flattenToString();
+    Intent detail=new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+     .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,component);
+    try{startActivity(detail);return;}
+    catch(ActivityNotFoundException ignored){/* Some devices only provide the notification-access list. */}
+   }
+   try{startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));}
+   catch(ActivityNotFoundException e){tell("Open Android settings and look for Notification access.");}
+  });
+ }
+ boolean hasNotificationAccess(){
+  ComponentName listener=new ComponentName(this,CaptureService.class);
+  if(Build.VERSION.SDK_INT>=27)return getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(listener);
+  String enabled=Settings.Secure.getString(getContentResolver(),"enabled_notification_listeners");
+  if(enabled!=null)for(String value:enabled.split(":"))if(listener.equals(ComponentName.unflattenFromString(value)))return true;
+  return false;
+ }
  public void exportDocument(byte[] bytes,String mime,String name,boolean isBackup){runOnUiThread(()->{if(documentOpen){tell("Finish the current file picker first");return;}documentOpen=true;documentMode="export";documentBytes=bytes;backupExport=isBackup;try{startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE,name),20);}catch(Exception e){documentOpen=false;documentBytes=null;tell("No file picker available");}});}
  public void pickDocument(String mode,char[] password){runOnUiThread(()->{if(documentOpen){if(password!=null)Arrays.fill(password,'\0');tell("Finish the current file picker first");return;}documentOpen=true;documentMode=mode;restorePassword=password;try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),21);}catch(Exception e){documentOpen=false;if(password!=null)Arrays.fill(password,'\0');tell("No file picker available");}});}
  private byte[] read(android.net.Uri uri,int max)throws Exception{try(InputStream input=getContentResolver().openInputStream(uri);ByteArrayOutputStream output=new ByteArrayOutputStream()){byte[] bytes=new byte[8192];int n;while((n=input.read(bytes))!=-1){if(output.size()+n>max)throw new IllegalArgumentException("File is too large");output.write(bytes,0,n);}return output.toByteArray();}}
@@ -69,5 +125,19 @@ public class MainActivity extends Activity {
    else if(mode.equals("restore")){byte[] encrypted=read(uri,32*1024*1024);JSONObject restored=new JSONObject(new String(BackupCipher.decrypt(encrypted,password),StandardCharsets.UTF_8));Ledger.validate(restored);if(restored.optInt("version")!=3)throw new IllegalArgumentException("Unsupported backup version");char[] secret=password.clone();runOnUiThread(()->new AlertDialog.Builder(this).setTitle("Restore this backup?").setMessage("Google sync will stop. Missing records will be recovered from "+restored.optJSONArray("entries").length()+" backed-up records. Newer records remain; deleted records need individual confirmation. A protected recovery copy is saved first.").setPositiveButton("Restore",(d,w)->worker.execute(()->{try{CloudSync.beforeManualRestore(this);restored.getJSONObject("settings").put("syncPreference","local");}catch(Exception e){tell("Restore stopped: "+e.getMessage());Arrays.fill(secret,'\0');return;}try(Store store=new Store(this)){boolean done=false;for(int attempt=0;attempt<3;attempt++){JSONObject before=store.backup();byte[] safety=BackupCipher.encrypt(before.toString().getBytes(StandardCharsets.UTF_8),secret);android.util.AtomicFile file=new android.util.AtomicFile(Store.safetyFile(this));FileOutputStream out=file.startWrite();try{out.write(safety);file.finishWrite(out);}catch(Exception failure){file.failWrite(out);throw failure;}try{JSONObject merged=SafeSync.recover(before,restored);store.applyCloud(before,SyncCore.compose(before,merged));done=true;break;}catch(java.util.ConcurrentModificationException changed){tell("New payment arrived; refreshing the safety copy…");}}if(!done)throw new IllegalArgumentException("Payments kept arriving during restore. Current data is safe; retry when idle.");Reminders.schedule(this);tell("Backup records recovered. Newer records were preserved.");refresh();}catch(Exception e){tell("Restore failed: "+e.getMessage());}finally{Arrays.fill(secret,'\0');}})).setNegativeButton("Cancel",(d,w)->Arrays.fill(secret,'\0')).setOnCancelListener(d->Arrays.fill(secret,'\0')).show());}
   }catch(Exception e){tell(e.getMessage());}finally{if(password!=null)Arrays.fill(password,'\0');}});
  }
- @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){super.onRequestPermissionsResult(request,permissions,grants);Reminders.schedule(this);refresh();tell("Permissions updated. Check Tracking for current status.");}
+ @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){
+  super.onRequestPermissionsResult(request,permissions,grants);
+  if(request==10){
+   boolean receive=checkSelfPermission(Manifest.permission.RECEIVE_SMS)==PackageManager.PERMISSION_GRANTED;
+   boolean read=checkSelfPermission(Manifest.permission.READ_SMS)==PackageManager.PERMISSION_GRANTED;
+   if(receive||read)Store.captureHere(this);
+   tell(receive&&read?"SMS tracking is enabled.":receive?"New SMS tracking is on. Inbox import needs SMS read access.":read?"SMS import is available. Live tracking needs SMS receive access.":"SMS tracking is off. You can still add payments manually.");
+  }
+  if(request==11){
+   boolean allowed=getSystemService(NotificationManager.class).areNotificationsEnabled();
+   tell(allowed?"Paisa alerts are enabled.":"Paisa alerts are off.");
+   if(allowed&&!worker.isShutdown())worker.execute(()->Reminders.check(this));
+  }
+  Reminders.schedule(this);refresh();
+ }
 }

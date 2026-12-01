@@ -55,8 +55,8 @@ The selected range applies to Home spending/category totals, Activity rows, matc
 
 ## One-time setup
 
-1. **SMS:** Home → Enable SMS tracking, then Settings → Tracking → Import last 30 days. Permissions are optional; manual entries still work.
-2. **Gmail/bank alerts:** Settings → Tracking → select Gmail and your bank/payment apps, save, then open Android notification-access settings and enable Paisa. Permit Paisa to post notifications if you want review prompts and reminders. Android grants broad listener access; Paisa filters selected apps before extracting financial text.
+1. **SMS:** On first launch, choose **Allow SMS** in the optional setup sheet. Once access is granted, you can choose **Import last 30 days**. **Skip for now** opens manual tracking.
+2. **Gmail/bank alerts:** Choose **Enable Gmail alerts** and grant Paisa Notification access in Android Settings. Use **Settings → Tracking** to choose additional bank or payment apps later. **Allow Paisa alerts** is a separate choice for payment review prompts and reminders.
 3. **Accounts/Cash:** Settings → Accounts → enter an opening/corrected balance and its effective date/time if your history is incomplete. Choose the correct account for manual spends. For a transfer, select distinct source and destination accounts.
 4. **Budget:** Tap **Add budget**, enter an amount and choose **Overall**, **Category**, or **Note or tag**. Use a phrase such as “weekend trip” or a tag such as `#fuel`. Use **Change cycle** for a different monthly start day.
 5. **Subscriptions:** Settings → Subscriptions → add a schedule or review a recurring-payment suggestion. Use “Link / record payment” when paid; select an existing payment before creating a manual one.
@@ -67,7 +67,7 @@ Each budget tracks matching net expenses in the current cycle. At 10% remaining 
 
 ## Reminder behaviour
 
-The Android app uses an inexact daily alarm around 9 AM, with re-scheduling after reboot, app update and timezone change. Supported new captures and app activity also trigger checks. Unpaid bills can prompt before the due date, on the due date and periodically overdue; subscriptions prompt around upcoming renewals. Budget alerts are limited to 80% and 100% milestones per cycle. They are grouped instead of showing an independent notification for every item.
+The Android app uses an inexact daily alarm around 9 AM, with re-scheduling after reboot, app update and timezone change. Supported new captures and app activity also trigger checks. Unpaid bills can prompt before the due date, on the due date and periodically overdue; subscriptions prompt around upcoming renewals. Low-budget warnings appear at 10% remaining or less, once per budget per cycle. Bill and subscription updates are grouped.
 
 Delivery depends on notification permission, OEM battery policies and Android scheduling. Force-stopping the app can stop background operation until it is opened again. An inexact alarm is not an exact-time guarantee. [Android alarm scheduling documentation](https://developer.android.com/develop/background-work/services/alarms)
 

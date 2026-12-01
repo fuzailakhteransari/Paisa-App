@@ -35,7 +35,7 @@ With a configured Paisa cloud service, sign in with Google to use the same recor
 ## Get started
 
 1. Open the [latest release](../../releases/latest) and download the APK for Android 8 or later.
-2. Install it and add your first entry. To enable automatic capture, open **App settings → Tracking & reminders** and choose which permissions to grant.
+2. Install it and choose the tracking options you want in the first-run setup. You can skip setup and add your first payment manually.
 3. Find totals in **Home**, search and export from **Activity**, and set limits in **Budget**.
 
 The public APK is development-signed and works in local mode out of the box. An in-place update requires a matching signing certificate. [Install and update guide](docs/USER_GUIDE.md#install-or-update)
