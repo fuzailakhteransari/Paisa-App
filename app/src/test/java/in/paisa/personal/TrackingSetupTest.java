@@ -66,6 +66,11 @@ public class TrackingSetupTest {
             assertEquals(10, sms.requestCode);
             assertArrayEquals(new String[]{Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS}, sms.requestedPermissions);
 
+            host.openPaisaAppInfo();
+            Intent details=shadowOf(host).getNextStartedActivity();
+            assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,details.getAction());
+            assertEquals("package:"+host.getPackageName(),details.getDataString());
+
             host.openNotificationAccess();
             assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS, shadowOf(host).getNextStartedActivity().getAction());
             assertFalse(host.hasNotificationAccess());
@@ -117,6 +122,9 @@ public class TrackingSetupTest {
         try (ActivityController<MainActivity> activity = freshActivity()) {
             MainActivity host = activity.get();
             assertTrue(Capture.ingest(host,"VM-HDFCBK-S",payment("100000000072"),recent - 1000,"SMS",false));
+            host.finishTrackingSetup();
+            assertFalse(host.shouldOfferTrackingSetup());
+            assertTrue(host.setupSmsBackfillAvailable());
             host.requestSetupSms();
             PermissionsRequest request = shadowOf(host).getLastRequestedPermission();
             assertEquals(12, request.requestCode);
@@ -125,6 +133,7 @@ public class TrackingSetupTest {
             host.onRequestPermissionsResult(request.requestCode,request.requestedPermissions,
                 new int[]{PackageManager.PERMISSION_GRANTED,PackageManager.PERMISSION_GRANTED});
             awaitStatus(host,"complete");
+            assertFalse(host.setupSmsBackfillAvailable());
             try (Store store = new Store(host)) {
                 org.json.JSONArray rows = store.entries();
                 assertEquals(2,rows.length());

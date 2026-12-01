@@ -54,6 +54,25 @@
   const when=Number.isFinite(new Date(e.date).getTime())?transactionDate.format(e.date):'';
   return `<button class="entry-row ${isSelected?'selected-entry':''}" data-entry="${esc(e.id)}" ${selecting?`aria-pressed="${isSelected}"`:''} aria-label="${esc(e.title)}, ${esc(money(e.amount))}, ${esc(C.TYPES[e.kind])}${when?', '+esc(when):''}"><span class="entry-icon ${incoming?'in':''}">${selecting?(isSelected?'✓':'○'):incoming?'↙':e.kind==='transfer'?'⇄':e.kind==='card_payment'?'CC':esc((e.category||'?').slice(0,2).toUpperCase())}</span><span class="entry-copy"><span class="entry-title">${esc(e.title)}</span><span class="entry-sub">${e.syncHold?'Needs review · excluded from totals':e.captureReview?'Confirm SMS entry':e.duplicateOf?'Possible duplicate':e.pending?'Review purpose':esc(e.kind==='expense'?e.category:C.TYPES[e.kind])} · ${esc(account(e.accountId)?.name||e.account)}</span>${transactionTime(e.date,when)}${e.note?`<span class="entry-note">Note: ${esc(e.note)}</span>`:''}</span><span class="entry-amount ${incoming?'in':''}">${incoming?'+':e.kind==='transfer'?'':'−'}${money(e.amount)}</span></button>`;
  }
+ function trackingSources(){
+  const current=data.captureWorkspace!==false;
+  return {
+   sms:current&&!!data.sms,
+   inbox:current&&!!data.readSms,
+   gmail:current&&!!data.notificationAccess&&data.settings.captureNotifications&&data.settings.emailApps.includes('com.google.android.gm'),
+   bank:current&&!!data.notificationAccess&&data.settings.captureNotifications&&data.settings.bankApps.length>0
+  };
+ }
+ function trackingReminder(){
+  if(!native)return '';
+  const {sms,gmail,bank}=trackingSources();
+  if(sms||gmail||bank)return '';
+  return `<button type="button" class="tracking-reminder" id="openTrackingSetup">
+   <span class="tracking-reminder-icon">${icon('list')}</span>
+   <span><strong>Set up automatic tracking</strong><small>Capture supported bank payments.</small></span>
+   ${icon('next')}
+  </button>`;
+ }
  function home(){
   const s=C.stats(data.entries,period,anchor,data.settings,data.accounts,customDates);
   const rows=cycleRows().sort((a,b)=>b.date-a.date);
@@ -61,7 +80,7 @@
   const cats=Object.entries(s.categories).sort((a,b)=>b[1]-a[1]),limit=data.settings.monthBudget;
   const budget=limit>0&&period==='month'&&C.inRange({date:Date.now()},'month',anchor,data.settings.cycleStartDay)
    ?{left:limit-s.expense,ratio:s.expense/limit}:null;
-  return `<div class="intro">${title('YOUR MONEY, AT A GLANCE','Your money,<br>made clear.')}</div>${periods()}<section class="hero" aria-label="Expenses"><p class="hero-label">${period==='day'?'Net spending today':period==='week'?'Net spending this week':period==='custom'?'Net spending in date range':'Net spending this cycle'}</p><p class="hero-amount numeric">${money(s.expense)}</p><p class="hero-foot">${icon('check')} Recorded spends${syncReviews?' · totals need review':s.pending?' · some categories pending':''}</p></section><div class="metrics"><div class="metric"><p class="meta">Money in</p><p class="value numeric">${money(s.moneyIn)}</p></div><div class="metric"><p class="meta">Money out</p><p class="value numeric">${money(s.moneyOut)}</p></div></div><p class="cash-note">Cash flow includes loans. Own transfers are excluded from spending.</p>${budget?`<button class="budget-peek" data-go="budgets"><span class="between"><strong>Monthly budget</strong><span>${budget.left>=0?money(budget.left)+' left':money(-budget.left)+' above limit'}</span></span><span class="track"><span class="fill" data-percent="${Math.min(100,Math.max(0,budget.ratio*100))}"></span></span></button>`:''}${pending?`<button class="review-banner" id="reviewAll"><span class="review-count">${pending}</span><span class="grow"><strong>Review captured entries</strong><span>Category / capture / possible matches</span></span>${icon('next')}</button>`:''}${syncReviews?`<button class="review-banner" data-go="needs"><span class="review-count">${syncReviews}</span><span class="grow"><strong>Needs a look</strong><span>Sync decisions</span></span>${icon('next')}</button>`:''}${!data.entries.length?(window.PaisaWeb?'<section class="welcome"><h3>Your phone and computer, connected.</h3><p>Connect Google to restore your phone’s records, or add your first entry here.</p><button class="primary block" data-go="sync">Set up optional sync</button></section>':'<section class="welcome"><h3>A quick setup. Less effort later.</h3><p>Automatically record supported SMS payments. Add cash spending with a quick entry.</p><button class="primary block" id="openTrackingSetup">Set up tracking</button></section>'):''}<div class="between section-title"><h3>Spending by category</h3><span class="meta">${cats.length} categories</span></div>${cats.length?cats.map(([c,n])=>`<div class="category"><strong>${esc(c)}</strong><strong class="numeric">${money(n)}</strong><div class="track"><div class="fill" data-percent="${s.expense>0?Math.min(100,Math.max(0,n/s.expense*100)):0}"></div></div></div>`).join(''):'<p class="empty">No spending recorded for this period.</p>'}<div class="between section-title"><h3>Recent activity</h3><button class="text-btn" id="viewAll">View all</button></div>${rows.slice(0,5).map(entry).join('')||'<p class="empty">Add your first entry.</p>'}`;
+  return `<div class="intro">${title('YOUR MONEY, AT A GLANCE','Your money,<br>made clear.')}</div>${periods()}<section class="hero" aria-label="Expenses"><p class="hero-label">${period==='day'?'Net spending today':period==='week'?'Net spending this week':period==='custom'?'Net spending in date range':'Net spending this cycle'}</p><p class="hero-amount numeric">${money(s.expense)}</p><p class="hero-foot">${icon('check')} Recorded spends${syncReviews?' · totals need review':s.pending?' · some categories pending':''}</p></section>${trackingReminder()}<div class="metrics"><div class="metric"><p class="meta">Money in</p><p class="value numeric">${money(s.moneyIn)}</p></div><div class="metric"><p class="meta">Money out</p><p class="value numeric">${money(s.moneyOut)}</p></div></div><p class="cash-note">Cash flow includes loans. Own transfers are excluded from spending.</p>${budget?`<button class="budget-peek" data-go="budgets"><span class="between"><strong>Monthly budget</strong><span>${budget.left>=0?money(budget.left)+' left':money(-budget.left)+' above limit'}</span></span><span class="track"><span class="fill" data-percent="${Math.min(100,Math.max(0,budget.ratio*100))}"></span></span></button>`:''}${pending?`<button class="review-banner" id="reviewAll"><span class="review-count">${pending}</span><span class="grow"><strong>Review captured entries</strong><span>Category / capture / possible matches</span></span>${icon('next')}</button>`:''}${syncReviews?`<button class="review-banner" data-go="needs"><span class="review-count">${syncReviews}</span><span class="grow"><strong>Needs a look</strong><span>Sync decisions</span></span>${icon('next')}</button>`:''}${!data.entries.length&&window.PaisaWeb?'<section class="welcome"><h3>Your phone and computer, connected.</h3><p>Connect Google to restore your phone’s records, or add your first entry here.</p><button class="primary block" data-go="sync">Set up optional sync</button></section>':''}<div class="between section-title"><h3>Spending by category</h3><span class="meta">${cats.length} categories</span></div>${cats.length?cats.map(([c,n])=>`<div class="category"><strong>${esc(c)}</strong><strong class="numeric">${money(n)}</strong><div class="track"><div class="fill" data-percent="${s.expense>0?Math.min(100,Math.max(0,n/s.expense*100)):0}"></div></div></div>`).join(''):'<p class="empty">No spending recorded for this period.</p>'}<div class="between section-title"><h3>Recent activity</h3><button class="text-btn" id="viewAll">View all</button></div>${rows.slice(0,5).map(entry).join('')||'<p class="empty">Add your first entry.</p>'}`;
  }
  function searchTotals(rows){
   const totals=C.searchSummary(rows);
@@ -220,19 +239,31 @@
  function dataPage(){return `${title('YOUR DATA, YOUR COPY','Backup & export',true)}<section class="ledger"><h3>Full encrypted backup</h3><p class="page-note">Accounts, transactions, notes, rules, loan links, bills, budgets and subscriptions in one password-protected file. Keep the password; it cannot be recovered.</p><button class="secondary block" id="backupExport" ${native||window.PaisaCloud?'':'disabled'}>Create encrypted backup</button>${data.settings.lastBackupAt?`<p class="page-note">Last saved: ${new Date(data.settings.lastBackupAt).toLocaleString('en-IN')}</p>`:''}</section><section class="ledger"><h3>Restore on this phone</h3><p class="page-note">Restore replaces current data after confirmation. A password-encrypted local safety copy is made first.</p><button class="secondary block" id="backupRestore" ${native?'':'disabled'}>Restore backup</button>${data.safetyBackup?'<button class="text-btn" id="exportSafetyBackup">Export pre-restore safety copy</button><p class="page-note">Uses the password you entered for that restore.</p>':''}</section><section class="ledger"><h3>Transactions CSV</h3><p class="page-note">For Sheets/Excel analysis. A CSV is not a full app backup.</p><button class="secondary block" id="exportCsv">Export CSV</button></section><p class="page-note">${native?'Google sync is optional. Uninstalling deletes local records on this phone; saved cloud copies remain.':'Encrypted file backup/restore is available in the Android APK. CSV works on this browser.'}</p>`;}
  function render(){const pages={home,activity,debts,cards,sync:accountSync,needs:needsPage,recent:recentDeletedPage,accounts:accountsPage,budgets,subscriptions,tracking,data:dataPage,loan:loanPage};$('main').innerHTML=(pages[page]||home)();$('main').querySelectorAll('.fill[data-percent]').forEach(e=>{e.style.width=Math.max(0,Math.min(100,Number(e.dataset.percent)))+'%';});document.querySelectorAll('[data-nav]').forEach(b=>{if(b.dataset.nav===page||page==='loan'&&b.dataset.nav==='debts')b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});syncEntryButton();refreshAccountUI();refreshRestoreSetup();refreshTrackingSetup();}
  function go(next){$('notice').style.display='none';page=next;selected.clear();selecting=false;if(next==='home'&&period==='all')period='month';render();$('main').scrollTop=0;window.scrollTo(0,0);}
- function close(immediate=false){clearTimeout(accountCloseTimer);if(!$('sheet').open)return;if(formMode==='profile'&&!immediate&&!matchMedia('(prefers-reduced-motion: reduce)').matches){$('sheet').classList.add('account-closing');accountCloseTimer=setTimeout(()=>$('sheet').close(),140);}else $('sheet').close();}
- function showSheet(heading,body,actions='',eyebrow='QUICK ENTRY'){clearTimeout(accountCloseTimer);$('sheet').classList.remove('report-sheet','account-sheet','account-closing');formMode='';editing=null;$('sheetTitle').textContent=heading;$('sheetEyebrow').textContent=eyebrow;$('sheetBody').innerHTML=body;$('sheetActions').innerHTML=actions;$('formError').textContent='';if(!$('sheet').open)$('sheet').showModal();}
+ function close(immediate=false){if(formMode==='permissionHelp'){trackingSetup();return;}clearTimeout(accountCloseTimer);if(!$('sheet').open)return;if(formMode==='profile'&&!immediate&&!matchMedia('(prefers-reduced-motion: reduce)').matches){$('sheet').classList.add('account-closing');accountCloseTimer=setTimeout(()=>$('sheet').close(),140);}else $('sheet').close();}
+ function showSheet(heading,body,actions='',eyebrow='QUICK ENTRY'){clearTimeout(accountCloseTimer);$('sheet').classList.remove('report-sheet','account-sheet','account-closing','setup-sheet','permission-sheet');formMode='';editing=null;$('sheetTitle').textContent=heading;$('sheetEyebrow').textContent=eyebrow;$('sheetBody').innerHTML=body;$('sheetActions').innerHTML=actions;$('formError').textContent='';if(!$('sheet').open)$('sheet').showModal();}
  function initialTrackingSetup(){
   if(data.offerTrackingSetup&&data.cloud?.available&&data.trackingSetupMode!=='local'&&!data.cloud.lastSyncAt)restoreTrackingSetup();
   else trackingSetup();
  }
+ function styleSetupSheet(permission=false){
+  $('sheet').classList.add('setup-sheet');
+  if(permission)$('sheet').classList.add('permission-sheet');
+  $('sheetTitle').tabIndex=-1;
+  $('sheetTitle').focus({preventScroll:true});
+ }
  function restoreTrackingSetup(){
   showSheet('Set up Paisa',`
-   <p class="sheet-note" id="restoreSetupStatus" role="status"></p>
-   <button type="button" class="primary block" id="setupRestoreGoogle">Restore with Google</button>
-   <button type="button" class="secondary block spaced" id="setupContinueLocal">Continue locally</button>`,
+   <section class="setup-restore">
+    <span class="setup-restore-mark" aria-hidden="true">₹</span>
+    <p id="restoreSetupStatus" role="status"></p>
+   </section>
+   <div class="setup-choices">
+    <button type="button" class="primary block" id="setupRestoreGoogle">Restore with Google</button>
+    <button type="button" class="secondary block" id="setupContinueLocal">Continue locally</button>
+   </div>`,
    '<button type="button" class="text-btn" id="skipTrackingSetup">Skip setup</button>','');
   formMode='trackingRestore';
+  styleSetupSheet();
   refreshRestoreSetup();
  }
  function refreshRestoreSetup(){
@@ -245,48 +276,103 @@
   $('setupRestoreGoogle').hidden=cloud.connected&&cloud.busy;
   $('setupContinueLocal').hidden=!!(cloud.connected||cloud.pairCode||cloud.busy);
  }
+ function setupPermissionCard(id,label,graphic,description,action,source){
+  return `<section class="setup-source">
+   <span class="setup-source-icon">${icon(graphic)}</span>
+   <div class="setup-source-content">
+    <div class="setup-source-heading"><h3>${label}</h3><span class="badge" id="${id}Status"></span></div>
+    <p class="sheet-note" id="${id}Hint"${source==='sms'?' role="status"':''}>${description}</p>
+    <div class="setup-source-actions">
+     <button type="button" class="secondary" id="${id}">${action}</button>
+     <button type="button" class="text-btn permission-help-link" id="${id}Help" data-permission-help="${source}">Can’t give access?</button>
+    </div>
+    ${source==='sms'?'<button type="button" class="text-btn setup-manual-import" id="setupImportSms" hidden>Import last 30 days</button>':''}
+   </div>
+  </section>`;
+ }
  function trackingSetup(){
   showSheet('Set up automatic tracking',`
-   <p class="sheet-note">Choose which alerts to use, or add your payments manually.</p>
+   <p class="sheet-note setup-intro">Choose how Paisa captures payments and reminds you.</p>
    <div class="setup-sources">
-    <section>
-     <div class="between"><h3>Bank SMS</h3><span class="badge" id="setupSmsStatus"></span></div>
-     <p class="sheet-note" id="setupSmsHint" role="status">Allow SMS to import supported bank alerts from the last 2 months and track new payments.</p>
-     <button type="button" class="secondary block" id="setupSms">Allow SMS</button>
-     <button type="button" class="text-btn" id="setupImportSms" hidden>Import last 30 days</button>
-    </section>
-    <section>
-     <div class="between"><h3>Gmail payment alerts</h3><span class="badge" id="setupGmailStatus"></span></div>
-     <p class="sheet-note">Android grants notification access. Paisa filters for visible financial alerts from Gmail.</p>
-     <button type="button" class="secondary block" id="setupGmail">Enable Gmail alerts</button>
-    </section>
-    <section>
-     <div class="between"><h3>Paisa notifications</h3><span class="badge" id="setupRemindersStatus"></span></div>
-     <p class="sheet-note">Get payment review prompts, bill reminders and budget warnings.</p>
-     <button type="button" class="secondary block" id="setupReminders">Allow Paisa alerts</button>
-    </section>
+    ${setupPermissionCard('setupSms','Bank SMS','list','Record supported bank payments.','Allow SMS','sms')}
+    ${setupPermissionCard('setupGmail','Gmail payment alerts','card','Capture payment alerts shown in Gmail notifications.','Enable Gmail alerts','gmail')}
+    ${setupPermissionCard('setupReminders','Paisa notifications','check','Get reminders for bills, budgets and payments to review.','Allow Paisa alerts','reminders')}
    </div>`,
    '<button type="button" class="text-btn" id="skipTrackingSetup">Skip for now</button><button type="button" class="primary" id="finishTrackingSetup">Done</button>','');
   formMode='trackingSetup';
+  styleSetupSheet();
   refreshTrackingSetup();
  }
  function refreshTrackingSetup(){
   if(formMode!=='trackingSetup'||!$('sheet').open)return;
-  const capture=data.captureWorkspace!==false;
-  const smsOn=capture&&data.sms&&data.readSms;
-  const gmailOn=capture&&data.notificationAccess&&data.settings.captureNotifications&&data.settings.emailApps.includes('com.google.android.gm');
-  const firstRun=data.offerTrackingSetup===true,scanning=data.setupSmsScan==='scanning',failed=data.setupSmsScan==='failed';
-  $('setupSmsStatus').textContent=scanning?'Scanning':smsOn?'On':capture&&(data.sms||data.readSms)?'Partial':'Off';
-  $('setupSmsHint').textContent=scanning?'Scanning bank SMS from the last 2 months…':failed?'The scan stopped. Retry to finish importing your bank SMS.':firstRun?(data.setupSmsScan==='complete'?'Scan complete. Open Review captured entries to check imported payments.':'Allow SMS to import supported bank alerts from the last 2 months and track new payments.'):'Use SMS inbox access to detect supported bank payments on this phone.';
-  $('setupGmailStatus').textContent=gmailOn?'On':'Off';
+  const {sms,inbox,gmail}=trackingSources(),cloud=data.cloud||{};
+  const backfill=data.setupSmsBackfill??data.offerTrackingSetup;
+  const scanning=data.setupSmsScan==='scanning',failed=data.setupSmsScan==='failed';
+  const waiting=backfill&&!cloud.lastSyncAt&&(cloud.pairCode||cloud.connected&&cloud.enabled&&!cloud.accountMismatch&&!cloud.cloudCleared);
+  const smsOn=sms&&inbox;
+  $('setupSmsStatus').textContent=scanning?'Scanning':failed?'Retry':smsOn?'On':sms||inbox?'Partial':'Off';
+  const smsHint=scanning?'Scanning bank SMS from the last 2 months…':failed?'Retry to finish importing your bank SMS.':data.setupSmsScan==='complete'?'Scan complete. Review captured payments in Activity.':waiting?'Finish restoring your Google records before importing SMS.':backfill?'Track new payments and import supported bank SMS from the last 2 months.':'Use bank SMS to record payments on this phone.';
+  if($('setupSmsHint').textContent!==smsHint)$('setupSmsHint').textContent=smsHint;
+  $('setupGmailStatus').textContent=gmail?'On':'Off';
   $('setupRemindersStatus').textContent=data.notifications?'On':'Off';
-  $('setupSms').hidden=scanning||!!smsOn&&!failed;
-  $('setupSms').textContent=failed?'Retry scan':'Allow SMS';
-  $('setupImportSms').hidden=firstRun||scanning||!capture||!data.readSms;
-  $('setupGmail').hidden=!!gmailOn;
+  $('setupSms').hidden=scanning||smsOn&&!failed&&!backfill;
+  $('setupSms').disabled=!!waiting;
+  $('setupSms').textContent=failed?'Retry scan':smsOn&&backfill?'Import last 2 months':'Allow SMS';
+  $('setupSmsHelp').hidden=scanning||!!waiting||smsOn;
+  $('setupImportSms').hidden=!!backfill||scanning||!inbox;
+  $('setupGmail').hidden=gmail;
+  $('setupGmailHelp').hidden=gmail;
   $('setupReminders').hidden=!!data.notifications;
+  $('setupRemindersHelp').hidden=!!data.notifications;
+  for(const id of ['setupSms','setupGmail','setupReminders']){
+   $(id+'Status').classList.toggle('setup-status-on',$(id+'Status').textContent==='On');
+  }
  }
- function settings(){showSheet('Settings',`<div class="settings-menu">${[['sync','Account & sync','Local mode · optional Google sync'],['accounts','Accounts','Cash & account-wise history'],['budgets','Budgets','Monthly limits & salary-day cycle'],['subscriptions','Subscriptions','Recurring payments & next renewals'],['tracking','Tracking & reminders','SMS, Gmail & selected bank alerts'],['data','Backup & export','Encrypted backup, restore & reports']].map(([p,t,s])=>`<button type="button" class="menu-item" data-menu="${p}"><span><strong>${t}</strong><span class="meta">${s}</span></span>${icon('next')}</button>`).join('')}</div><p class="sheet-note">Paisa 1.2.2 · Data stays on this phone.</p>`,'','SETTINGS');}
+ const permissionHelpDetails={
+  sms:{title:'SMS access',label:'Permissions → SMS → Allow',instruction:'Select SMS and choose Allow.',image:'sms',alt:'Example SMS permission screen with Allow highlighted.'},
+  gmail:{title:'Gmail alert access',label:'Notification access → Paisa',instruction:'Tap Retry Permission to open Notification access. Select Paisa, then turn on access.',image:'alert-access',alt:'Example notification access screen with the Paisa access switch highlighted.'},
+  reminders:{title:'Paisa notifications',label:'Notifications → Allow notifications',instruction:'Select Notifications and turn on Allow notifications.',image:'reminders',alt:'Example app notifications screen with Allow notifications highlighted.'}
+ };
+ function permissionGuideImage(name,alt){
+  return `<img class="permission-guide-image" src="permission-guide/${name}.webp" alt="${esc(alt)}" width="560" height="176">`;
+ }
+ let helpPermission='';
+ function permissionHelp(source){
+  const details=permissionHelpDetails[source];
+  if(!native||!details)return;
+  helpPermission=source;
+  const sdk=data.androidSdk||0;
+  const restricted=source==='gmail'&&sdk>=33||source==='sms'&&sdk>=35;
+  showSheet(details.title,`
+   <p class="sheet-note setup-intro">Android Settings examples. Labels may vary by phone.</p>
+   ${restricted?`<details class="permission-restriction">
+    <summary>Android says “Restricted setting”</summary>
+    <p class="sheet-note">Open Paisa’s App info. Tap the three-dot menu and choose <strong>Allow restricted settings</strong> if shown. Follow Android’s confirmation for Paisa.</p>
+    ${permissionGuideImage('restricted','Example App info menu with Allow restricted settings highlighted.')}
+    ${source==='gmail'?'<button type="button" class="text-btn" id="permissionAppInfo">Open App Info</button>':''}
+   </details>`:''}
+   <ol class="permission-steps">
+    ${source==='gmail'?'':`<li><strong>Open Paisa’s App info</strong><p>Use the button below, or go to Android Settings → Apps → Paisa.</p>${permissionGuideImage('app-info','Example Paisa App info screen.')}</li>`}
+    <li><strong>${details.label}</strong><p>${details.instruction}</p>${permissionGuideImage(details.image,details.alt)}</li>
+    <li><strong>Return to Paisa</strong><p>Tap <strong>Retry Permission</strong> to check access.</p></li>
+   </ol>
+   ${source==='sms'&&sdk>=29?'<p class="permission-note">If SMS access is missing or unavailable, the installer or your device policy may restrict it. You can use Gmail alerts or add payments manually.</p>':''}`,
+    (source==='gmail'?'':'<button type="button" class="secondary" id="permissionAppInfo">Open App Info</button>')+
+    '<button type="button" class="primary" id="retryPermission">Retry Permission</button>','');
+  formMode='permissionHelp';
+  styleSetupSheet(true);
+ }
+ function requestTrackingPermission(source){
+  if(!native)return;
+  if(source==='sms'){bridge.setupSms();return;}
+  if(source==='reminders'){bridge.notificationPermission();return;}
+  if(data.captureWorkspace===false)throw Error('Notification tracking is assigned to another workspace. Open that workspace to enable Gmail alerts.');
+  const emailApps=[...new Set([...data.settings.emailApps,'com.google.android.gm'])];
+  saveConfig({emailApps,captureNotifications:true});
+  if(!data.notificationAccess)bridge.setupGmail();
+  else refreshTrackingSetup();
+ }
+ function settings(){showSheet('Settings',`<div class="settings-menu">${[['sync','Account & sync','Local mode · optional Google sync'],['accounts','Accounts','Cash & account-wise history'],['budgets','Budgets','Monthly limits & salary-day cycle'],['subscriptions','Subscriptions','Recurring payments & next renewals'],['tracking','Tracking & reminders','SMS, Gmail & selected bank alerts'],['data','Backup & export','Encrypted backup, restore & reports']].map(([p,t,s])=>`<button type="button" class="menu-item" data-menu="${p}"><span><strong>${t}</strong><span class="meta">${s}</span></span>${icon('next')}</button>`).join('')}</div><p class="sheet-note">Paisa 1.2.3 · Data stays on this phone.</p>`,'','SETTINGS');}
  function noteTagMarkup(note){return C.noteTags(note).map(tag=>`<span class="note-tag">#${esc(tag.label)}</span>`).join('');}
  function noteField(id,note=''){
   return `<details class="note-field" ${note?'open':''}><summary>Notes & tags <span class="muted">(optional)</span></summary><label>Note<textarea id="${id}" rows="3" maxlength="1000" aria-describedby="${id}Help formError" placeholder="For example: Lunch with a friend, or Petrol #travel">${esc(note)}</textarea></label><p class="sheet-note" id="${id}Help">Write naturally. Notes become searchable tags automatically; #tags are optional.</p><div class="note-tags" id="${id}Tags" aria-live="polite">${noteTagMarkup(note)}</div></details>`;
@@ -363,6 +449,7 @@
  function resolveDuplicate(id,keep){if(native)finish(call('resolveDuplicate',JSON.stringify({id,keep})),'Match reviewed');else{const row=C.clone(data.entries.find(e=>e.id===id));if(keep)delete row.duplicateOf;else row.deleted=true;finish({undoId:localCommit('Resolve duplicate',[{table:'entries',row}])},'Match reviewed');}close();if(keep){const row=data.entries.find(e=>e.id===id);if(row?.pending)review(row);}}
  document.addEventListener('click',event=>{const webLink=event.target.closest('[data-openweb]');if(webLink&&native){event.preventDefault();bridge.openWeb();return;}const b=event.target.closest('button');if(!b)return;try{
   if(b.dataset.reportFormat){downloadReport(b.dataset.reportFormat);return;}
+  if(b.dataset.permissionHelp){permissionHelp(b.dataset.permissionHelp);return;}
   if(b.dataset.cloud){cloudAction(b.dataset.cloud,b.dataset.revision);return;}
   if(b.dataset.nav){go(b.dataset.nav);return;}if(b.dataset.go){go(b.dataset.go);return;}if(b.dataset.menu){close();go(b.dataset.menu);return;}if(b.dataset.undo){undo(b.dataset.undo);return;}
   if(b.dataset.period){if(b.dataset.period==='custom'){dateRangeForm();return;}period=b.dataset.period;anchor=Date.now();selected.clear();render();return;}
@@ -414,21 +501,18 @@
    case'deleteEntry':if(confirm('Delete this entry? Linked repayment consistency is checked.')){if(native)finish(call('remove',editing.id),'Entry deleted');else finish({undoId:localCommit('Delete entry',[{table:'entries',row:{...editing,deleted:true}}])},'Entry deleted');close();}break;
    case'filterAccounts':showSheet('Account filter',`<label>Account<select id="accountFilterValue">${'<option value="">All accounts</option>'+accountOptions(accountFilter)}</select></label>`,'<button class="primary" type="submit">Apply filter</button>','ACTIVITY');formMode='filter';break;
    case'clearAccount':accountFilter='';render();break;
-   case'openTrackingSetup':if(native)initialTrackingSetup();break;
+   case'openTrackingSetup':if(native)trackingSetup();break;
+   case'permissionAppInfo':if(native)bridge.openPaisaAppInfo();break;
+   case'retryPermission':if(native){const source=helpPermission;trackingSetup();requestTrackingPermission(source);}break;
    case'setupRestoreGoogle':if(native){
     if(!data.trackingSetupMode){bridge.chooseTrackingSetup('restore');read();}
     cloudAction(data.cloud?.connected?'sync':data.cloud?.pairCode?'openLogin':'connect');
    }break;
    case'setupContinueLocal':if(native){bridge.chooseTrackingSetup('local');read();trackingSetup();}break;
-   case'setupSms':case'retrySetupSms':if(native)bridge.setupSms();break;
+   case'setupSms':case'retrySetupSms':requestTrackingPermission('sms');break;
    case'setupImportSms':if(native){bridge.importSms();notice('Importing supported bank SMS…');}break;
-   case'setupGmail':{
-    if(!native)break;
-    if(data.captureWorkspace===false)throw Error('Notification tracking is assigned to another workspace. Open that workspace to enable Gmail alerts.');
-    const emailApps=[...new Set([...data.settings.emailApps,'com.google.android.gm'])];
-    saveConfig({emailApps,captureNotifications:true});if(!data.notificationAccess)bridge.setupGmail();break;
-   }
-   case'setupReminders':if(native)bridge.notificationPermission();break;
+   case'setupGmail':requestTrackingPermission('gmail');break;
+   case'setupReminders':requestTrackingPermission('reminders');break;
    case'skipTrackingSetup':case'finishTrackingSetup':close();break;
    case'enableSms':if(native)bridge.permissions();else notice('SMS access is available in the Android APK');break;
    case'importSms':if(native){bridge.importSms();notice('Importing supported bank SMS…');}else notice('SMS import is available on Android');break;
@@ -451,7 +535,7 @@
    if(native)bridge.finishTrackingSetup();
   }
  });
- $('sheet').addEventListener('cancel',event=>{if(formMode==='profile'){event.preventDefault();close();}});
+ $('sheet').addEventListener('cancel',event=>{if(formMode==='profile'||formMode==='permissionHelp'){event.preventDefault();close();}});
  document.addEventListener('error',event=>{const image=event.target;if(image.matches?.('img[data-profile-avatar]')){const fallback=image.parentElement.querySelector('.profile-initials');if(fallback)fallback.hidden=false;image.remove();}},true);
  $('entryForm').addEventListener('submit',event=>{event.preventDefault();try{
   if(formMode==='dateRange'){const dates={from:$('rangeFrom').value,to:$('rangeTo').value};C.range('custom',anchor,data.settings.cycleStartDay,dates);customDates=dates;period='custom';selected.clear();close();render();$('main').scrollTop=0;}

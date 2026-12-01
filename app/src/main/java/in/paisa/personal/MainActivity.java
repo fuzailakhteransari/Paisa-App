@@ -66,14 +66,17 @@ public class MainActivity extends Activity {
  }
  boolean shouldOfferTrackingSetup(){
   if(!Intent.ACTION_MAIN.equals(getIntent().getAction())
-    || trackingSetup().getBoolean("trackingComplete",false))return false;
+    || trackingSetup().getBoolean("trackingIntroSeen",trackingSetup().getBoolean("trackingComplete",false)))return false;
   try{
    android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0);
    return info.firstInstallTime==info.lastUpdateTime;
   }catch(PackageManager.NameNotFoundException e){return false;}
  }
  void finishTrackingSetup(){
-  trackingSetup().edit().putBoolean("trackingComplete",true).apply();
+  trackingSetup().edit().putBoolean("trackingIntroSeen",true).apply();
+ }
+ boolean setupSmsBackfillAvailable(){
+  return trackingSetup().getString("smsScanState","").isEmpty()||setupSmsScanStatus().equals("failed");
  }
  public void requestSms(){
   runOnUiThread(()->new AlertDialog.Builder(this).setTitle("Automatic SMS tracking")
@@ -85,17 +88,29 @@ public class MainActivity extends Activity {
  }
  void requestSetupSms(){
   runOnUiThread(()->{
-   String state=setupSmsScanStatus();
-   if(shouldOfferTrackingSetup()&&trackingSetupMode().equals("restore")&&CloudSync.status(this).optLong("lastSyncAt")==0){
-    tell("Finish restoring your Google records before scanning SMS.");
+   if(!setupSmsBackfillAvailable()){
+    askForSmsPermissions(SMS_PERMISSION);
     return;
    }
-   if(!shouldOfferTrackingSetup()&&!state.equals("failed")){
-    askForSmsPermissions(SMS_PERMISSION);
+   JSONObject cloud=CloudSync.status(this);
+   boolean restoring=cloud.optLong("lastSyncAt")==0
+    &&(shouldOfferTrackingSetup()&&trackingSetupMode().equals("restore")
+       ||!cloud.optString("pairCode").isEmpty()
+       ||cloud.optBoolean("connected")&&cloud.optBoolean("enabled")&&!cloud.optBoolean("accountMismatch")&&!cloud.optBoolean("cloudCleared"));
+   if(restoring){
+    tell("Finish restoring your Google records before scanning SMS.");
     return;
    }
    trackingSetup().edit().putString("smsPermissionWorkspace",Store.activeKey(this)).apply();
    askForSmsPermissions(SETUP_SMS_PERMISSION);
+  });
+ }
+ void openPaisaAppInfo(){
+  runOnUiThread(()->{
+   Intent details=new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+    android.net.Uri.fromParts("package",getPackageName(),null));
+   try{startActivity(details);}
+   catch(ActivityNotFoundException unavailable){tell("Open Android Settings, then Apps, then Paisa.");}
   });
  }
  private void askForSmsPermissions(int request){

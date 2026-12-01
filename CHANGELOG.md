@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.3
+
+- Show a compact Home reminder beneath Net Spending until Android payment capture is active.
+- Refresh setup sheets and add illustrated Android permission help with App Info and retry actions.
+- Let users defer tracking setup and return later for their first two-month SMS scan.
+
 ## 1.2.2
 
 - Offer returning Android users Google restore before the first bank SMS scan.

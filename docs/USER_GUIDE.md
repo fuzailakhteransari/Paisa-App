@@ -59,7 +59,7 @@ The selected range applies to Home spending/category totals, Activity rows, matc
 
 ## One-time setup
 
-1. **SMS:** If you already use Google sync, choose **Restore with Google** before enabling SMS. For local setup, choose **Continue locally** when offered. On first launch, choose **Allow SMS** in the optional setup sheet. Paisa automatically scans the last two months of available inbox SMS for supported bank alerts after you grant permission during setup. **Skip for now** opens manual tracking. The separate **Import last 30 days** option remains available in Tracking & reminders.
+1. **SMS:** If you already use Google sync, choose **Restore with Google** before enabling SMS. For local setup, choose **Continue locally** when offered. On first launch, choose **Allow SMS** in the optional setup sheet. Paisa automatically scans the last two months of available inbox SMS for supported bank alerts after you grant permission during setup. **Skip for now** opens manual tracking. A small Home card stays below Net Spending until SMS or a selected notification capture source is active. Enabling SMS later through that card starts the same one-time scan. The separate **Import last 30 days** option remains available in Tracking & reminders.
 2. **Gmail/bank alerts:** Choose **Enable Gmail alerts** and grant Paisa Notification access in Android Settings. Use **Settings → Tracking** to choose additional bank or payment apps later. **Allow Paisa alerts** is a separate choice for payment review prompts and reminders.
 3. **Accounts/Cash:** Settings → Accounts → enter an opening/corrected balance and its effective date/time if your history is incomplete. Choose the correct account for manual spends. For a transfer, select distinct source and destination accounts.
 4. **Budget:** Tap **Add budget**, enter an amount and choose **Overall**, **Category**, or **Note or tag**. Use a phrase such as “weekend trip” or a tag such as `#fuel`. Use **Change cycle** for a different monthly start day.
@@ -68,6 +68,10 @@ The selected range applies to Home spending/category totals, Activity rows, matc
 7. **Backup:** Settings → Backup & export → create a full encrypted backup. Keep its password separately. CSV is for analysis, not full recovery.
 
 Each budget tracks matching net expenses in the current cycle. At 10% remaining or less, the remaining amount turns red and Android sends a low-budget notification once per budget per cycle if reminders and notifications are enabled. If spending exceeds the limit, Budget shows the amount over. Tap **Edit budget** to adjust or remove a limit.
+
+## Can't give access?
+
+In Android setup, tap **Can't give access?** beside a permission button. The illustrated guide shows where to find Paisa in App Info and how to retry the permission. If Android reports a restricted setting, open the help section with that label and follow the App Info confirmation shown by your phone. Notification listener access can be restricted on Android 13 and newer. Android 15 and newer can also require confirmation for SMS access. [Restricted settings](https://support.google.com/android/answer/12623953) · [Android 15 requirements](https://source.android.com/docs/compatibility/15/android-15-cdd)
 
 ## Reminder behaviour
 

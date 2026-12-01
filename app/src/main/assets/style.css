@@ -88,9 +88,49 @@ textarea:focus-visible,summary:focus-visible{outline:3px solid var(--green-text)
 .budget-limit[data-low=true] .fill{background:var(--red)}
 .budget-limit [data-editbudget]{justify-self:start}
 
-.setup-sources{display:grid}
-.setup-sources section{display:grid;gap:7px;border-bottom:1px solid var(--line);padding:11px 0}
-.setup-sources .sheet-note{margin:0}
-.setup-sources .between{gap:8px}
-.setup-sources .badge{white-space:nowrap}
-.setup-sources .text-btn{justify-self:start}
+.tracking-reminder{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:11px;width:100%;margin:10px 0 0;padding:10px 13px;background:var(--surface);border:1px solid var(--line);border-radius:15px;text-align:left}
+.tracking-reminder:hover{background:var(--soft)}
+.tracking-reminder strong,.tracking-reminder small{display:block}
+.tracking-reminder strong{font-size:.84rem;line-height:1.25}
+.tracking-reminder small{font-size:.74rem;color:var(--muted);margin-top:2px}
+.tracking-reminder>svg{width:16px;height:16px;color:var(--green-text)}
+.tracking-reminder-icon,.setup-source-icon{display:grid;place-items:center;background:var(--soft);color:var(--green-text);border-radius:11px;width:34px;height:34px}
+.tracking-reminder-icon svg,.setup-source-icon svg{width:18px;height:18px}
+#sheet.setup-sheet{width:min(100% - 24px,470px);border-radius:26px;padding:20px;animation:profile-open 180ms ease-out}
+#sheet.setup-sheet .sheet-heading{margin-bottom:10px}
+#sheet.setup-sheet .sheet-heading h2{font-size:clamp(1.24rem,5vw,1.55rem);line-height:1.18}
+#sheet.setup-sheet #sheetBody{gap:13px}
+#sheet.setup-sheet #sheetActions{margin-top:14px;align-items:center}
+#sheet.setup-sheet #sheetActions button{min-height:44px}
+.setup-intro{margin:0}
+.setup-restore{display:grid;grid-template-columns:auto 1fr;gap:13px;align-items:center;background:#174b3e;color:#f2f8f4;padding:16px;border-radius:15px}
+.setup-restore p{margin:0;font-size:.9rem;line-height:1.45}
+.setup-restore-mark{display:grid;place-items:center;background:#d9f99d;color:#174b3e;border-radius:11px;width:38px;height:38px;font-size:1.3rem;font-weight:700}
+.setup-choices,.setup-sources{display:grid;gap:8px}
+.setup-source{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:10px;border:1px solid var(--line);border-radius:16px;padding:12px}
+.setup-source-content{display:grid;gap:3px;min-width:0}
+.setup-source-heading{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.setup-source-heading h3{font-size:.9rem;line-height:1.2;margin:0}
+.setup-source .sheet-note{margin:0;font-size:.78rem;line-height:1.4}
+.setup-source .badge{padding:2px 6px;white-space:nowrap}
+.setup-source .setup-status-on{background:#d9f99d;color:#174b3e}
+.setup-source-actions{display:flex;align-items:center;flex-wrap:wrap;gap:0 10px}
+.setup-source-actions .secondary{min-height:44px;padding:7px 10px;font-size:.75rem;border-radius:9px}
+.setup-source-actions .text-btn,.setup-source .setup-manual-import{min-height:44px;padding:6px 0;font-size:.76rem;text-align:left}
+.permission-help-link{text-decoration:underline;text-underline-offset:3px}
+.setup-manual-import{justify-self:start}
+.permission-steps{display:grid;gap:13px;margin:0;padding-left:22px;font-size:.86rem}
+.permission-steps li::marker{color:var(--green-text);font-weight:700}
+.permission-steps p,.permission-note{margin:3px 0 0;color:var(--muted);font-size:.78rem;line-height:1.4}
+.permission-guide-image{display:block;width:100%;height:auto;margin-top:6px;border:1px solid var(--line);border-radius:11px}
+.permission-restriction{border:1px solid var(--line);border-radius:12px;padding:2px 11px;background:var(--soft);font-size:.83rem}
+.permission-restriction summary{display:list-item;min-height:44px;align-content:center;color:var(--green-text);font-weight:650;cursor:pointer}
+.permission-restriction[open]{padding-bottom:10px}
+.permission-restriction p{margin:0}
+#sheet.permission-sheet{overflow:hidden}
+#sheet.permission-sheet #entryForm{display:flex;flex-direction:column;max-height:calc(92vh - 40px);max-height:calc(92dvh - 40px)}
+#sheet.permission-sheet #sheetBody{min-height:0;overflow:auto;overscroll-behavior:contain;padding-right:3px}
+#sheet.permission-sheet #sheetActions{flex-shrink:0}
+#sheet.permission-sheet #formError:empty{display:none}
+@media(max-width:360px){#sheet.setup-sheet{padding:15px}.setup-source{padding:9px;gap:8px}.setup-source-icon{width:29px;height:29px}.setup-source-actions{gap:0 8px}}
+@media(prefers-reduced-motion:reduce){#sheet.setup-sheet{animation:none}}

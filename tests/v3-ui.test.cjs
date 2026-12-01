@@ -76,6 +76,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
    getData:()=>JSON.stringify({...state,offerTrackingSetup:sessionStorage.getItem('tracking-finished')!=='yes'}),
    setupSms:()=>setupCalls.push('sms'),
    setupGmail:()=>setupCalls.push('gmail'),
+   openPaisaAppInfo:()=>setupCalls.push('app-info'),
    notificationPermission:()=>setupCalls.push('reminders'),
    saveSettings:raw=>{Object.assign(state.settings,JSON.parse(raw));return '{"ok":true}';},
    finishTrackingSetup:()=>{sessionStorage.setItem('tracking-finished','yes');}
@@ -107,6 +108,41 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  check(!await fresh.locator('#sheet').isVisible(),'skipping setup persists across restart');
  await fresh.locator('#addEntry').click();
  check(await fresh.getByRole('heading',{name:'New entry'}).isVisible(),'manual entry is available after skipping setup');
+ await fresh.locator('#closeSheet').click();
+ await fresh.evaluate(()=>{
+  fixture.entries.push({id:'restored-example',amount:11000,kind:'expense',title:'Example shop',category:'Other',date:Date.now(),accountId:'cash'});
+  fixture.cloud={connected:true,enabled:true,lastSyncAt:1000};
+  fixture.setupSmsBackfill=true;
+  fixture.androidSdk=32;
+  paisaRefresh();
+ });
+ check(await fresh.locator('.hero + #openTrackingSetup').isVisible(),'tracking reminder sits below net spending after Google restore');
+ await fresh.locator('#openTrackingSetup').click();
+ check((await fresh.locator('#setupSmsHint').textContent()).includes('last 2 months'),'deferred setup retains the initial import');
+ await fresh.locator('#setupSmsHelp').click();
+ check(!await fresh.locator('.permission-restriction').count()&&await fresh.locator('.permission-guide-image').count()===2,'older Android offers standard SMS permission help');
+ await fresh.locator('#permissionAppInfo').click();
+ await fresh.locator('#retryPermission').click();
+ check(await fresh.evaluate(()=>setupCalls.join(',')==='app-info,sms'),'App Info and Retry open the correct Android actions');
+ await fresh.evaluate(()=>{fixture.androidSdk=34;paisaRefresh();});
+ await fresh.locator('#setupGmailHelp').click();
+ check(await fresh.locator('.permission-restriction').isVisible(),'Android 13 and newer can view restricted Gmail access help');
+ await fresh.locator('.permission-restriction summary').click();
+ check(await fresh.locator('.permission-guide-image[src$="restricted.webp"]').isVisible(),'restricted settings has a visual example');
+ await fresh.locator('#closeSheet').click();
+ check(await fresh.getByRole('heading',{name:'Set up automatic tracking'}).isVisible(),'closing help returns to setup');
+ await fresh.evaluate(()=>{fixture.androidSdk=35;paisaRefresh();});
+ await fresh.locator('#setupSmsHelp').click();
+ check(await fresh.locator('.permission-restriction').isVisible(),'Android 15 can show restricted SMS guidance');
+ await fresh.locator('#closeSheet').click();
+ await fresh.locator('#finishTrackingSetup').click();
+ check(await fresh.locator('#openTrackingSetup').isVisible(),'the reminder stays until a capture source is active');
+ await fresh.evaluate(()=>{fixture.notifications=true;paisaRefresh();});
+ check(await fresh.locator('#openTrackingSetup').isVisible(),'Paisa notification permission alone leaves capture off');
+ await fresh.evaluate(()=>{fixture.sms=true;paisaRefresh();});
+ check(!await fresh.locator('#openTrackingSetup').count(),'live SMS access hides the reminder');
+ await fresh.evaluate(()=>{fixture.sms=false;fixture.notificationAccess=true;fixture.settings.captureNotifications=true;paisaRefresh();});
+ check(!await fresh.locator('#openTrackingSetup').count(),'an enabled Gmail capture source hides the reminder');
  const returning=await context.newPage();
  await returning.addInitScript(()=>{
   const state={entries:[],settings:{},offerTrackingSetup:true,cloud:{available:true}};
