@@ -14,6 +14,10 @@ All built-in interface copy is English. Your existing names, notes and descripti
 
 The database upgrade creates new tables without dropping existing entries or bills. Existing notes, merchant identities and safe remembered category rules are carried forward. Old account labels are preserved as legacy accounts rather than guessing which real bank they belong to. Rename/correct these in Settings → Accounts when necessary.
 
+## Indian bank and card alerts
+
+Paisa understands common INR bank, card and UPI transaction alerts on Android. Support depends on the sender and message format. For email, use a visible Gmail alert or share the full bank email with Paisa. Use **Import last 30 days** in Tracking to check recent SMS after updating.
+
 ## Recover missed HDFC card purchases
 
 Version 0.3.2 supports HDFC purchase SMS beginning with `Txn Rs… On HDFC Bank Card… by UPI…`, using the matching `BLOCK CC` marker to identify the credit card. Install this update over the existing app, then use **Settings → Tracking & reminders → Import last 30 days**. The original SMS dates are retained. Previously recognized records keep their duplicate fingerprints; newly supported purchases appear for review. A partial/masked payee is not a reliable remembered merchant identity.

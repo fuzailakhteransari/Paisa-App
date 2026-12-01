@@ -13,7 +13,7 @@ function run(name,args){const executable=process.env.JAVA_HOME?path.join(process
  }
  const jar=path.join(root,'.cache/testlibs/json-20240303.jar');try{await fs.access(jar);}catch{throw Error('Run npm run test:native first to prepare the verified desktop JSON test dependency.');}
  const build=path.join(root,'tests/build');await fs.mkdir(build,{recursive:true});
- const classes=['Ledger','PreviousSmsParser','SmsParser','NoticeParser','CaptureMatcher','CapturePolicy','TransferLink','MutationGuard','BackupCipher'];
+ const classes=['Ledger','PreviousSmsParser','BankSources','SmsParser','NoticeParser','CaptureMatcher','CapturePolicy','TransferLink','MutationGuard','BackupCipher'];
  run('javac',['-encoding','UTF-8','-cp',jar,'-d',build,...classes.map(name=>`app/src/main/java/in/paisa/personal/${name}.java`),'tests/RealSmsRunner.java','tests/RealSmsScenarios.java']);
  const classpath=[build,jar].join(path.delimiter),results='current-results.jsonl';
  const scan=JSON.parse(run('java',['-cp',classpath,'in.paisa.personal.RealSmsRunner',file(manifest.messages),file(results)]));

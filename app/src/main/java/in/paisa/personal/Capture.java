@@ -30,10 +30,10 @@ public final class Capture {
         if(body==null||body.length()>200000)return false;
         if(source.equals("SMS")&&(sender==null||!sender.matches("(?i)[a-z0-9-]{3,24}")||!sender.matches(".*[a-zA-Z].*")))return false;
         if(source.equals("Email")&&!EmailText.hasFinancialContext(body))return false;
-        String hint=SmsParser.bankName(sender==null?"":sender).replaceAll("[^a-zA-Z0-9]","");
-        String parserSender=source.equals("SMS")?sender:hint.equals("Bank")?"BANKALERT":hint;
+        String hint=PreviousSmsParser.bankName(sender==null?"":sender).replaceAll("[^a-zA-Z0-9]","");
+        String parserSender=source.equals("SMS")?sender:SmsParser.supportedSender(hint)?hint:"BANKALERT";
         String parserBody=source.equals("SMS")?body:body+" bank";
-        SmsParser.Parsed parsed=SmsParser.parse(parserSender,parserBody,date);
+        SmsParser.Parsed parsed=source.equals("Email")?EmailText.transaction(body,date):SmsParser.parse(parserSender,parserBody,date);
         boolean repair=!legacyBankId.isEmpty();
         if(repair&&(parsed==null||!parsed.kind.equals("card_payment")||!legacyBankId.startsWith("bank:")
             ||!parsed.cardAccountId.equals("credit:"+legacyBankId.substring(5))))return false;

@@ -12,6 +12,10 @@ public final class CapturePolicy {
     }
     public static String existingId(String scope,String sender,String body,long date,long receiptDate,SmsParser.Parsed parsed,FingerprintLookup lookup){
         if(parsed!=null){String id=lookup.find(scope+parsed.fingerprint);if(id!=null)return id;}
+        // New reference formats can identify a message that previously had a text-only fingerprint.
+        if(body!=null&&(parsed==null||!parsed.reference.isEmpty())){
+            String id=lookup.find(scope+SmsParser.unreferencedFingerprint(sender,body,date));if(id!=null)return id;
+        }
         String previous=parsed==null?SmsParser.previousFingerprint(sender,body,date):parsed.previousFingerprint;
         if(!previous.isEmpty()){String id=lookup.find(scope+previous);if(id!=null)return id;}
         // Older inbox imports used receipt time; broadcasts use the SMS sender time.

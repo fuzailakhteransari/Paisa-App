@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0
+
+- Recognize more Indian bank, card and payment service SMS senders and common INR transaction formats.
+- Read more bank email layouts, including alerts with labeled amount and direction fields.
+- Preserve duplicate detection when an updated parser extracts a new reference from previously captured SMS.
+
 ## 1.1.1
 
 - Guide fresh Android installs through optional SMS capture, Gmail payment alerts, and Paisa notification access.
