@@ -1,6 +1,6 @@
-# Paisa 0.8.1 — user guide
+# Paisa user guide
 
-Android development build, 28 November 2026. The four main destinations remain Home, Activity, Loans and Bills. Activity adds a compact Export action for Excel and PDF reports; Home remains unchanged.
+Use Home to check spending, Activity to search and export records, Loans to track repayments, and Bills to manage due dates.
 
 ## Install or update
 
