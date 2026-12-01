@@ -12,6 +12,24 @@ const root=path.resolve(__dirname,'..'),S=require('../app/src/main/assets/sync-c
  const signIn=async(p,id='alice')=>{await p.evaluate(id=>{window.testUser=id;paisaGoSync();},id);await p.locator('#connectGoogle').click();await p.locator('#syntheticGoogle').click();await p.waitForFunction(id=>PaisaCloud.user?.id===id&&!PaisaCloud.acting,id);await settled(p);};
  const action=async(p,name,arg=0)=>{await settled(p);await p.evaluate(([n,a])=>PaisaCloud.action(n,a),[name,arg]);await settled(p);};const data=p=>p.evaluate(()=>PaisaCloud.readLocal());
  const fixture=(id,extra={})=>({id,amount:12000,kind:'expense',title:'Example cafe',category:'Food',accountId:'cash',date:Date.UTC(2026,10,20,12),source:'Manual',note:'',person:'',pending:false,...extra});
+ const repairPage=await make();
+ const repeated=fixture('repair-copy',{source:'SMS',pending:true});
+ const saved=fixture('repair-saved',{source:'SMS',userEdited:true,note:'Example saved note'});
+ await repairPage.p.evaluate(async({repeated,saved})=>{
+  const state=PaisaCore.normalize({version:3,entries:[repeated,saved],sync:{format:2,aliases:[],reviews:[
+   {id:'synthetic-repair',kind:'repeat',status:'open',reason:'Captured identity has incompatible records',a:repeated,b:saved}
+  ]}});
+  await PaisaCloud.saveLocal(state);
+  paisaRefresh();
+ },{repeated,saved});
+ await repairPage.p.locator('[data-go=needs]').click();
+ await repairPage.p.getByRole('button',{name:'Preview duplicate repair'}).click();
+ check(F.active((await data(repairPage.p)).entries).length===2,'repair preview leaves the ledger intact');
+ await repairPage.p.getByRole('button',{name:'Repair proven duplicates'}).click();
+ await repairPage.p.waitForFunction(()=>PaisaCore.active(PaisaCloud.readLocal().entries).length===1);
+ check((await data(repairPage.p)).entries.find(e=>!e.deleted).note==='Example saved note','repair confirmation retains saved payment');
+ check(await repairPage.p.evaluate(()=>PaisaCloud.recoveryIndex.some(r=>r.reason==='Before repairing repeated SMS')),'repair creates a recovery copy');
+ await repairPage.ctx.close();
  const a=await make(),b=await make();let stableRevision;await a.p.evaluate(async e=>PaisaCloud.saveLocal(e),F.normalize({version:3,entries:[fixture('capture-a',{source:'SMS',fingerprint:'synthetic-bank-capture'}),fixture('phone-extra',{amount:7000,date:Date.UTC(2026,10,21)})],seen:[{fingerprint:'SMS:synthetic-bank-capture',entryId:'capture-a'}]}));await signIn(a.p);check(await a.p.evaluate(()=>PaisaCloud.meta.enabled&&PaisaCloud.head.revision===1),'first Google login automatically backs up local records');
  await b.p.evaluate(async e=>PaisaCloud.saveLocal(e),F.normalize({version:3,entries:[fixture('capture-b',{source:'SMS',fingerprint:'synthetic-bank-capture',note:'Example preserved note'}),fixture('computer-extra',{amount:9000,date:Date.UTC(2026,10,22)})],seen:[{fingerprint:'SMS:synthetic-bank-capture',entryId:'capture-b'}]}));await signIn(b.p);await sync(a.p);check(F.active((await data(a.p)).entries).length===3&&F.active((await data(b.p)).entries).length===3,'first connection combines both ledgers and exact SMS duplicates once');check((await data(a.p)).entries.some(e=>!e.deleted&&e.note==='Example preserved note'),'duplicate merge preserves notes');stableRevision=await a.p.evaluate(()=>PaisaCloud.head.revision);await a.p.evaluate(revision=>PaisaCloud.request('pin',{revision,reason:'Synthetic recovery test point'}),stableRevision);
  const idleReads=reads;await sync(a.p);await sync(a.p);check(reads===idleReads,'unchanged revisions skip full ledger downloads');

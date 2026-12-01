@@ -182,9 +182,32 @@
  }
  function profilePanel(){accountAuthError='';showSheet('Your account',profileBody(accountStatus()),'','PAISA');formMode='profile';$('sheet').classList.add('account-sheet');refreshAccountUI();prepareAccountGoogle();}
  function conflictValue(value,field){if(value===undefined||value===null)return 'Not present';if(field==='$accounting'||field==='$record'){return [C.TYPES[value.kind]||'',Number.isSafeInteger(value.amount)?money(value.amount):'',value.accountId?account(value.accountId)?.name||value.accountId:'',value.person||'',value.note||''].filter(Boolean).join(' · ')||JSON.stringify(value);}return typeof value==='object'?JSON.stringify(value):String(value);}
+ let smsRepairToken='';
+ function previewSmsRepair(){
+  let preview;
+  if(native)preview=call('repairSmsReviews','');
+  else{
+   const current=S.snapshot(window.PaisaCloud?window.PaisaCloud.readLocal():data);
+   const result=window.PaisaSafeSync.repairSmsReviews(current);
+   preview={copies:result.copies,reviews:result.reviews,token:window.PaisaSafeSync.hash(S.canonical(current))};
+  }
+  smsRepairToken=preview.token;
+  showSheet('Duplicate repair preview',
+   `<p class="sheet-note">${preview.copies?`${preview.copies} repeated SMS copies can be combined. This would clear ${preview.reviews} review items. Saved payment details are preserved.`:'No repeated SMS copies qualify for automatic repair.'}</p>`,
+   preview.copies?'<button type="button" class="primary" id="applySmsRepair">Repair proven duplicates</button>':'','');
+ }
+ async function applySmsRepair(){
+  const token=smsRepairToken;
+  if(!token)return;
+  smsRepairToken='';
+  try{
+   const result=native?call('repairSmsReviews',token):await window.PaisaCloud.repairSmsReviews(token);
+   close();read();render();notice(`${result.reviews} duplicate review items cleared.`);
+  }catch(error){$('formError').textContent=error.message;}
+ }
  function syncReviewRows(){return window.PaisaSafeSync.open(data);}
  function syncReviewValue(v){if(v===undefined||v===null)return 'Not recorded';if(typeof v!=='object')return String(v);return [v.title,C.TYPES[v.kind],Number.isSafeInteger(v.amount)?money(v.amount):'',v.category,v.person,v.note].filter(Boolean).join(' · ')||'Record details';}
- function needsPage(){const reviews=syncReviewRows(),busy=data.cloud?.busy;return `${title('REVIEW ONLY WHAT MATTERS','Needs a look',true)}<p class="page-note">Recorded totals may change after review. Pending financial changes are preserved here.</p><button class="secondary block" id="reviewCapturedOnly">Review captured entries</button>${reviews.map(r=>`<section class="ledger sync-review-card"><span class="badge">${r.kind==='repeat'?'Possible repeat':r.kind==='account'?'Matching account':r.kind==='integrity'?'Payment needs checking':r.kind==='recovery'?'Recover a record':'Changed on two devices'}</span><h3>${esc(r.label||r.a?.title||r.a?.name||'Review records')}</h3>${r.reason?`<p class="page-note">${esc(r.reason)}</p>`:''}${['edit','metadata'].includes(r.kind)?`<div class="review-options">${r.options.map((v,i)=>`<button type="button" class="secondary" data-sync-review="${esc(r.id)}" data-choice="${i?'second':'first'}" ${busy?'disabled':''}><span>Keep this value</span><strong>${esc(syncReviewValue(v))}</strong></button>`).join('')}</div><button class="text-btn" data-sync-review="${esc(r.id)}" data-choice="dismiss">Keep current record</button>`:r.kind==='repeat'?`<p class="page-note">${esc(syncReviewValue(r.a))}</p><p class="page-note">${esc(syncReviewValue(r.b))}</p><p class="small muted">Both recorded payments remain counted until you decide. Existing captured candidates keep their review status.</p><div class="review-options"><button class="primary" data-sync-review="${esc(r.id)}" data-choice="same" ${busy?'disabled':''}>Same payment</button><button class="secondary" data-sync-review="${esc(r.id)}" data-choice="separate" ${busy?'disabled':''}>Two payments</button></div>`:r.kind==='account'?`<p class="page-note">Only combine accounts you know are the same. Retain one opening/SMS balance; balances are not added together.</p>${[r.a,r.b].map((a,i)=>`<button class="secondary block spaced" data-sync-review="${esc(r.id)}" data-choice="${i?'second':'first'}" ${busy?'disabled':''}>Same account · keep ${esc(a.name)} balance ${money(a.snapshot??a.opening??0)}</button>`).join('')}<button class="text-btn block" data-sync-review="${esc(r.id)}" data-choice="separate">Different accounts</button>`:r.kind==='integrity'?`${r.changes.map(c=>`<p class="page-note">Pending: ${esc(syncReviewValue(c.row))}</p>`).join('')}<div class="stack"><button class="secondary" data-sync-review="${esc(r.id)}" data-choice="apply" ${busy?'disabled':''}>Try pending change</button>${r.changes.filter(c=>c.table==='entries').length===1?`<button class="secondary" data-edit-sync-review="${esc(r.id)}">Edit pending payment</button>`:''}<button class="text-btn" data-sync-review="${esc(r.id)}" data-choice="keep" ${busy?'disabled':''}>Keep recorded version</button></div>`:r.kind==='recovery'?`<p class="page-note">${esc(syncReviewValue(r.row))}</p><button class="primary block" data-sync-review="${esc(r.id)}" data-choice="restore">Restore this record</button><button class="text-btn block" data-sync-review="${esc(r.id)}" data-choice="keep">Keep deleted</button>`:''}</section>`).join('')||'<p class="empty">No synchronization items need review.</p>'}`;}
+ function needsPage(){const reviews=syncReviewRows(),busy=data.cloud?.busy;return `${title('REVIEW ONLY WHAT MATTERS','Needs a look',true)}<p class="page-note">Recorded totals may change after review. Pending financial changes are preserved here.</p><button class="secondary block" id="reviewCapturedOnly">Review captured entries</button>${reviews.some(r=>r.kind==='repeat'&&r.reason==='Captured identity has incompatible records')?'<button class="secondary block spaced" id="previewSmsRepair">Preview duplicate repair</button>':''}${reviews.map(r=>`<section class="ledger sync-review-card"><span class="badge">${r.kind==='repeat'?'Possible repeat':r.kind==='account'?'Matching account':r.kind==='integrity'?'Payment needs checking':r.kind==='recovery'?'Recover a record':'Changed on two devices'}</span><h3>${esc(r.label||r.a?.title||r.a?.name||'Review records')}</h3>${r.reason?`<p class="page-note">${esc(r.reason)}</p>`:''}${['edit','metadata'].includes(r.kind)?`<div class="review-options">${r.options.map((v,i)=>`<button type="button" class="secondary" data-sync-review="${esc(r.id)}" data-choice="${i?'second':'first'}" ${busy?'disabled':''}><span>Keep this value</span><strong>${esc(syncReviewValue(v))}</strong></button>`).join('')}</div><button class="text-btn" data-sync-review="${esc(r.id)}" data-choice="dismiss">Keep current record</button>`:r.kind==='repeat'?`<p class="page-note">${esc(syncReviewValue(r.a))}</p><p class="page-note">${esc(syncReviewValue(r.b))}</p><p class="small muted">${r.a?.syncHold||r.b?.syncHold?'The imported copy stays outside totals until you choose.':'Both recorded payments remain counted until you decide.'}</p><div class="review-options"><button class="primary" data-sync-review="${esc(r.id)}" data-choice="same" ${busy?'disabled':''}>Same payment</button><button class="secondary" data-sync-review="${esc(r.id)}" data-choice="separate" ${busy?'disabled':''}>Two payments</button></div>`:r.kind==='account'?`<p class="page-note">Only combine accounts you know are the same. Retain one opening/SMS balance; balances are not added together.</p>${[r.a,r.b].map((a,i)=>`<button class="secondary block spaced" data-sync-review="${esc(r.id)}" data-choice="${i?'second':'first'}" ${busy?'disabled':''}>Same account · keep ${esc(a.name)} balance ${money(a.snapshot??a.opening??0)}</button>`).join('')}<button class="text-btn block" data-sync-review="${esc(r.id)}" data-choice="separate">Different accounts</button>`:r.kind==='integrity'?`${r.changes.map(c=>`<p class="page-note">Pending: ${esc(syncReviewValue(c.row))}</p>`).join('')}<div class="stack"><button class="secondary" data-sync-review="${esc(r.id)}" data-choice="apply" ${busy?'disabled':''}>Try pending change</button>${r.changes.filter(c=>c.table==='entries').length===1?`<button class="secondary" data-edit-sync-review="${esc(r.id)}">Edit pending payment</button>`:''}<button class="text-btn" data-sync-review="${esc(r.id)}" data-choice="keep" ${busy?'disabled':''}>Keep recorded version</button></div>`:r.kind==='recovery'?`<p class="page-note">${esc(syncReviewValue(r.row))}</p><button class="primary block" data-sync-review="${esc(r.id)}" data-choice="restore">Restore this record</button><button class="text-btn block" data-sync-review="${esc(r.id)}" data-choice="keep">Keep deleted</button>`:''}</section>`).join('')||'<p class="empty">No synchronization items need review.</p>'}`;}
  function recentDeletedPage(){const rows=(data.recentlyDeleted||data.entries).filter(e=>e.deleted&&!e.duplicateOf&&!e.transferLinkedTo);return `${title('BRING BACK A RECORD','Recently deleted',true)}<p class="page-note">Restoring a record keeps newer records. Linked repayments and bills must remain valid.</p>${rows.map(e=>`<section class="ledger"><h3>${esc(e.title)}</h3><p class="page-note">${money(e.amount)} · ${new Date(e.date).toLocaleDateString('en-IN')}</p><button class="secondary" data-restore-deleted="${esc(e.id)}">Restore record</button></section>`).join('')||'<p class="empty">No deleted records to restore.</p>'}`;}
  function accountSync(){const status=C.syncStatus(data.settings,data.cloud),view=window.PaisaAccount.presentation(status),history=status.head?.history||[],reviews=syncReviewRows(),summary=status.summary,stamp=n=>n?new Date(n).toLocaleString('en-IN'):'Not yet';return `${title('YOUR RECORDS, CONNECTED','Account & sync',true)}
  <section class="ledger"><h3>${status.connected?esc(status.user.name||'Google account'):'Optional cloud backup & sync'}</h3><p class="page-note">${status.connected?esc(status.user.email):'Connecting automatically combines your records and syncs changes across devices. Paisa remains usable without an account.'}</p><p class="page-note">Records are backed up with Paisa, linked to your Google account. Raw bank SMS and OTPs stay on your phone.</p>${status.connected?`<p class="profile-status">${esc(view.text)}</p><p class="page-note">Last synced: ${esc(stamp(status.lastSyncAt))}</p>${status.error?`<p class="profile-error">${esc(status.error)}</p>`:''}${status.accountMismatch?`<p class="page-note">The current workspace belongs to ${esc(status.boundEmail||'another account')}. It and its unsynced changes will stay separate.</p><button class="primary block" data-cloud="switch">Open this account's records</button>`:status.cloudCleared?'<button class="primary block" data-cloud="backupAgain">Back up again</button>':`<button class="primary block" data-cloud="sync" ${status.busy||status.offline?'disabled':''}>${status.enabled?'Sync now':'Enable automatic sync'}</button>${status.enabled?'<button class="text-btn block" data-cloud="pause">Pause sync on this device</button>':''}`}<button class="text-btn block" data-cloud="disconnect" ${status.busy?'disabled':''}>Sign out</button>`:`<div id="googleSignInMount"></div><button class="primary block" id="connectGoogle" ${!status.googleSignInAvailable||status.offline?'disabled':''}>Continue with Google</button>${status.pairCode?`<p class="page-note">Match code <strong>${esc(status.pairCode)}</strong> and confirm the selected email in your browser.</p><button class="secondary block" data-cloud="openLogin">Continue in browser</button><button class="text-btn block" data-cloud="disconnect">Cancel connection</button>`:''}${status.error?`<p class="profile-error">${esc(status.error)}</p>`:''}`}</section>
@@ -195,10 +218,33 @@
  function resolveSyncReview(id,choice,edited){if(native){const r=call('resolveSync',JSON.stringify({id,choice,edited}));read();render();notice('Review saved');}else if(window.PaisaCloud)window.PaisaCloud.resolveReview(id,choice,edited).catch(e=>notice(e.message));else{data=S.compose(data,window.PaisaSafeSync.resolve(data,id,choice,edited));persist();render();}}
 
  function dataPage(){return `${title('YOUR DATA, YOUR COPY','Backup & export',true)}<section class="ledger"><h3>Full encrypted backup</h3><p class="page-note">Accounts, transactions, notes, rules, loan links, bills, budgets and subscriptions in one password-protected file. Keep the password; it cannot be recovered.</p><button class="secondary block" id="backupExport" ${native||window.PaisaCloud?'':'disabled'}>Create encrypted backup</button>${data.settings.lastBackupAt?`<p class="page-note">Last saved: ${new Date(data.settings.lastBackupAt).toLocaleString('en-IN')}</p>`:''}</section><section class="ledger"><h3>Restore on this phone</h3><p class="page-note">Restore replaces current data after confirmation. A password-encrypted local safety copy is made first.</p><button class="secondary block" id="backupRestore" ${native?'':'disabled'}>Restore backup</button>${data.safetyBackup?'<button class="text-btn" id="exportSafetyBackup">Export pre-restore safety copy</button><p class="page-note">Uses the password you entered for that restore.</p>':''}</section><section class="ledger"><h3>Transactions CSV</h3><p class="page-note">For Sheets/Excel analysis. A CSV is not a full app backup.</p><button class="secondary block" id="exportCsv">Export CSV</button></section><p class="page-note">${native?'Google sync is optional. Uninstalling deletes local records on this phone; saved cloud copies remain.':'Encrypted file backup/restore is available in the Android APK. CSV works on this browser.'}</p>`;}
- function render(){const pages={home,activity,debts,cards,sync:accountSync,needs:needsPage,recent:recentDeletedPage,accounts:accountsPage,budgets,subscriptions,tracking,data:dataPage,loan:loanPage};$('main').innerHTML=(pages[page]||home)();$('main').querySelectorAll('.fill[data-percent]').forEach(e=>{e.style.width=Math.max(0,Math.min(100,Number(e.dataset.percent)))+'%';});document.querySelectorAll('[data-nav]').forEach(b=>{if(b.dataset.nav===page||page==='loan'&&b.dataset.nav==='debts')b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});syncEntryButton();refreshAccountUI();refreshTrackingSetup();}
+ function render(){const pages={home,activity,debts,cards,sync:accountSync,needs:needsPage,recent:recentDeletedPage,accounts:accountsPage,budgets,subscriptions,tracking,data:dataPage,loan:loanPage};$('main').innerHTML=(pages[page]||home)();$('main').querySelectorAll('.fill[data-percent]').forEach(e=>{e.style.width=Math.max(0,Math.min(100,Number(e.dataset.percent)))+'%';});document.querySelectorAll('[data-nav]').forEach(b=>{if(b.dataset.nav===page||page==='loan'&&b.dataset.nav==='debts')b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});syncEntryButton();refreshAccountUI();refreshRestoreSetup();refreshTrackingSetup();}
  function go(next){$('notice').style.display='none';page=next;selected.clear();selecting=false;if(next==='home'&&period==='all')period='month';render();$('main').scrollTop=0;window.scrollTo(0,0);}
  function close(immediate=false){clearTimeout(accountCloseTimer);if(!$('sheet').open)return;if(formMode==='profile'&&!immediate&&!matchMedia('(prefers-reduced-motion: reduce)').matches){$('sheet').classList.add('account-closing');accountCloseTimer=setTimeout(()=>$('sheet').close(),140);}else $('sheet').close();}
  function showSheet(heading,body,actions='',eyebrow='QUICK ENTRY'){clearTimeout(accountCloseTimer);$('sheet').classList.remove('report-sheet','account-sheet','account-closing');formMode='';editing=null;$('sheetTitle').textContent=heading;$('sheetEyebrow').textContent=eyebrow;$('sheetBody').innerHTML=body;$('sheetActions').innerHTML=actions;$('formError').textContent='';if(!$('sheet').open)$('sheet').showModal();}
+ function initialTrackingSetup(){
+  if(data.offerTrackingSetup&&data.cloud?.available&&data.trackingSetupMode!=='local'&&!data.cloud.lastSyncAt)restoreTrackingSetup();
+  else trackingSetup();
+ }
+ function restoreTrackingSetup(){
+  showSheet('Set up Paisa',`
+   <p class="sheet-note" id="restoreSetupStatus" role="status"></p>
+   <button type="button" class="primary block" id="setupRestoreGoogle">Restore with Google</button>
+   <button type="button" class="secondary block spaced" id="setupContinueLocal">Continue locally</button>`,
+   '<button type="button" class="text-btn" id="skipTrackingSetup">Skip setup</button>','');
+  formMode='trackingRestore';
+  refreshRestoreSetup();
+ }
+ function refreshRestoreSetup(){
+  if(formMode!=='trackingRestore'||!$('sheet').open)return;
+  const cloud=data.cloud||{};
+  if(cloud.connected&&cloud.lastSyncAt){trackingSetup();return;}
+  $('restoreSetupStatus').textContent=cloud.error||(cloud.connected?'Restoring your saved Paisa records…':cloud.pairCode?'Approve this phone in your browser to restore your records.':'Already use Paisa? Restore your records before scanning bank SMS.');
+  $('setupRestoreGoogle').textContent=cloud.connected?'Retry sync':cloud.pairCode?'Open Google sign-in':'Restore with Google';
+  $('setupRestoreGoogle').disabled=!!cloud.busy;
+  $('setupRestoreGoogle').hidden=cloud.connected&&cloud.busy;
+  $('setupContinueLocal').hidden=!!(cloud.connected||cloud.pairCode||cloud.busy);
+ }
  function trackingSetup(){
   showSheet('Set up automatic tracking',`
    <p class="sheet-note">Choose which alerts to use, or add your payments manually.</p>
@@ -240,7 +286,7 @@
   $('setupGmail').hidden=!!gmailOn;
   $('setupReminders').hidden=!!data.notifications;
  }
- function settings(){showSheet('Settings',`<div class="settings-menu">${[['sync','Account & sync','Local mode · optional Google sync'],['accounts','Accounts','Cash & account-wise history'],['budgets','Budgets','Monthly limits & salary-day cycle'],['subscriptions','Subscriptions','Recurring payments & next renewals'],['tracking','Tracking & reminders','SMS, Gmail & selected bank alerts'],['data','Backup & export','Encrypted backup, restore & reports']].map(([p,t,s])=>`<button type="button" class="menu-item" data-menu="${p}"><span><strong>${t}</strong><span class="meta">${s}</span></span>${icon('next')}</button>`).join('')}</div><p class="sheet-note">Paisa 1.2.1 · Data stays on this phone.</p>`,'','SETTINGS');}
+ function settings(){showSheet('Settings',`<div class="settings-menu">${[['sync','Account & sync','Local mode · optional Google sync'],['accounts','Accounts','Cash & account-wise history'],['budgets','Budgets','Monthly limits & salary-day cycle'],['subscriptions','Subscriptions','Recurring payments & next renewals'],['tracking','Tracking & reminders','SMS, Gmail & selected bank alerts'],['data','Backup & export','Encrypted backup, restore & reports']].map(([p,t,s])=>`<button type="button" class="menu-item" data-menu="${p}"><span><strong>${t}</strong><span class="meta">${s}</span></span>${icon('next')}</button>`).join('')}</div><p class="sheet-note">Paisa 1.2.2 · Data stays on this phone.</p>`,'','SETTINGS');}
  function noteTagMarkup(note){return C.noteTags(note).map(tag=>`<span class="note-tag">#${esc(tag.label)}</span>`).join('');}
  function noteField(id,note=''){
   return `<details class="note-field" ${note?'open':''}><summary>Notes & tags <span class="muted">(optional)</span></summary><label>Note<textarea id="${id}" rows="3" maxlength="1000" aria-describedby="${id}Help formError" placeholder="For example: Lunch with a friend, or Petrol #travel">${esc(note)}</textarea></label><p class="sheet-note" id="${id}Help">Write naturally. Notes become searchable tags automatically; #tags are optional.</p><div class="note-tags" id="${id}Tags" aria-live="polite">${noteTagMarkup(note)}</div></details>`;
@@ -345,6 +391,8 @@
   if(b.dataset.recheckCard){call('recheckCardReceipts',b.dataset.recheckCard);notice('Checking saved card receipts…');return;}
   if(b.dataset.editbudget){const budget=C.budgetStatus(data).find(row=>row.id===b.dataset.editbudget&&row.type===b.dataset.budgetType);if(budget)budgetForm(budget);return;}if(b.dataset.resolvedup){resolveDuplicate(b.dataset.resolvedup,b.dataset.keep==='true');return;}
   switch(b.id){
+   case'previewSmsRepair':previewSmsRepair();break;
+   case'applySmsRepair':applySmsRepair();break;
    case'reviewCapturedOnly':onlyPending=true;period='all';go('activity');break;
    case'accountSettings':close(true);settings();break;
    case'accountManageSync':close(true);go('sync');break;
@@ -366,7 +414,12 @@
    case'deleteEntry':if(confirm('Delete this entry? Linked repayment consistency is checked.')){if(native)finish(call('remove',editing.id),'Entry deleted');else finish({undoId:localCommit('Delete entry',[{table:'entries',row:{...editing,deleted:true}}])},'Entry deleted');close();}break;
    case'filterAccounts':showSheet('Account filter',`<label>Account<select id="accountFilterValue">${'<option value="">All accounts</option>'+accountOptions(accountFilter)}</select></label>`,'<button class="primary" type="submit">Apply filter</button>','ACTIVITY');formMode='filter';break;
    case'clearAccount':accountFilter='';render();break;
-   case'openTrackingSetup':if(native)trackingSetup();break;
+   case'openTrackingSetup':if(native)initialTrackingSetup();break;
+   case'setupRestoreGoogle':if(native){
+    if(!data.trackingSetupMode){bridge.chooseTrackingSetup('restore');read();}
+    cloudAction(data.cloud?.connected?'sync':data.cloud?.pairCode?'openLogin':'connect');
+   }break;
+   case'setupContinueLocal':if(native){bridge.chooseTrackingSetup('local');read();trackingSetup();}break;
    case'setupSms':case'retrySetupSms':if(native)bridge.setupSms();break;
    case'setupImportSms':if(native){bridge.importSms();notice('Importing supported bank SMS…');}break;
    case'setupGmail':{
@@ -393,7 +446,7 @@
  }catch(e){if($('sheet').open)$('formError').textContent=e.message;else notice(e.message);}});
  $('sheet').addEventListener('close',()=>{
   $('sheet').classList.remove('account-closing');$('settings').setAttribute('aria-expanded','false');
-  if(formMode==='trackingSetup'){
+  if(formMode==='trackingSetup'||formMode==='trackingRestore'){
    formMode='';
    if(native)bridge.finishTrackingSetup();
   }
@@ -439,5 +492,5 @@
  document.querySelector('.wordmark').addEventListener('click',event=>{event.preventDefault();go('home');});
  $('sheet').addEventListener('click',event=>{if(event.target===$('sheet')){const r=$('sheet').getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)close();}});
  window.paisaRefresh=()=>{try{read();render();}catch(e){notice(e.message);}};window.paisaNotice=notice;window.paisaOpen=id=>{const e=data.entries.find(e=>e.id===id);if(e)e.pending||e.duplicateOf?review(e):edit(e);};window.paisaImportText=text=>{read();emailForm(text);};window.paisaBack=()=>{if($('sheet').open){close();return true;}if(page!=='home'){go('home');return true;}return false;};
- $('demoBanner').hidden=native||!!window.PaisaWeb;read();render();window.paisaGoSync=()=>go('sync');window.paisaGoBudget=()=>go('budgets');if(native&&data.offerTrackingSetup===true)trackingSetup();
+ $('demoBanner').hidden=native||!!window.PaisaWeb;read();render();window.paisaGoSync=()=>go('sync');window.paisaGoBudget=()=>go('budgets');if(native&&data.offerTrackingSetup===true)initialTrackingSetup();
 })();

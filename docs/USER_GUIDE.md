@@ -59,7 +59,7 @@ The selected range applies to Home spending/category totals, Activity rows, matc
 
 ## One-time setup
 
-1. **SMS:** On first launch, choose **Allow SMS** in the optional setup sheet. Paisa automatically scans the last two months of available inbox SMS for supported bank alerts after you grant permission during setup. **Skip for now** opens manual tracking. The separate **Import last 30 days** option remains available in Tracking & reminders.
+1. **SMS:** If you already use Google sync, choose **Restore with Google** before enabling SMS. For local setup, choose **Continue locally** when offered. On first launch, choose **Allow SMS** in the optional setup sheet. Paisa automatically scans the last two months of available inbox SMS for supported bank alerts after you grant permission during setup. **Skip for now** opens manual tracking. The separate **Import last 30 days** option remains available in Tracking & reminders.
 2. **Gmail/bank alerts:** Choose **Enable Gmail alerts** and grant Paisa Notification access in Android Settings. Use **Settings → Tracking** to choose additional bank or payment apps later. **Allow Paisa alerts** is a separate choice for payment review prompts and reminders.
 3. **Accounts/Cash:** Settings → Accounts → enter an opening/corrected balance and its effective date/time if your history is incomplete. Choose the correct account for manual spends. For a transfer, select distinct source and destination accounts.
 4. **Budget:** Tap **Add budget**, enter an amount and choose **Overall**, **Category**, or **Note or tag**. Use a phrase such as “weekend trip” or a tag such as `#fuel`. Use **Change cycle** for a different monthly start day.
@@ -150,6 +150,8 @@ Offline edits stay on that device. Reconnect and keep Paisa open to merge them. 
 **Sign out** stops sync and keeps the device workspace, including unsynced changes. The same account resumes; a different Google account requires opening a separate workspace. Captures keep their assigned workspace until you explicitly enable capture for the new one.
 
 **Needs a look** lists individual conflicts, uncertain matches and integrity holds. Unrelated valid records continue syncing. Two recorded similar payments stay counted until you confirm they are the same; an invalid combined repayment stays excluded and visible until corrected.
+
+Use **Needs a look → Preview duplicate repair** to see which repeated SMS copies Paisa can prove came from an already saved payment. Applying the repair saves a recovery copy first and keeps the saved payment details. Conflicts that need a decision stay in review.
 
 **Recovery** lists local copies and cloud history. Recover missing records to keep newer work. Restore a deleted entry individually. Full rollback is an advanced, confirmed action affecting connected devices; it protects a recovery point first. Recent cloud versions plus daily/weekly checkpoints are retained; pinned points are protected for 30 days.
 

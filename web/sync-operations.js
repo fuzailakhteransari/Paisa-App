@@ -42,6 +42,23 @@ export function installSafeSync(Client){
   catch(error){if(generation===this.generation){this.error=error.message;this.offline=!navigator.onLine;}}
   finally{this.busy=false;await this.saveMeta();this.emit();if(!this.error&&this.status().dirty&&this.meta.enabled){clearTimeout(this.timer);this.timer=setTimeout(()=>this.run(),1800);}}
  };
+ Client.prototype.repairSmsReviews=async function(expected){
+  this.assertEditable();
+  if(this.busy||this.acting)throw Error('Wait for the current sync to finish');
+  this.acting=true;
+  try{
+   await this.flush();
+   const current=S.snapshot(this.data);
+   if(Safe.hash(S.canonical(current))!==expected)throw Error('Records changed. Preview the repair again.');
+   const result=Safe.repairSmsReviews(current);
+   if(result.copies){
+    await this.takeRecovery('Before repairing repeated SMS');
+    await this.commitLocal(S.compose(this.data,result.state));
+    if(this.meta.enabled)await this.run('',true);
+   }
+   return {reviews:result.reviews};
+  }finally{this.acting=false;this.emit();}
+ };
  Client.prototype.resolveReview=async function(id,choice,edited){this.assertEditable();if(this.busy||this.acting)throw Error('Wait for the current sync to finish');this.acting=true;try{await this.takeRecovery('Before resolving a review');const next=Safe.resolve(this.data,id,choice,edited);await this.commitLocal(next);if(this.meta.enabled)await this.run('',true);}finally{this.acting=false;this.emit();}};
  Client.prototype.linkBankAccounts=async function(sourceId,destinationId){
   this.assertEditable();

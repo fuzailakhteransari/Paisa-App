@@ -60,6 +60,10 @@ public class MainActivity extends Activity {
  public void refresh(){if(!loaded)return;runOnUiThread(()->{web.evaluateJavascript("window.paisaRefresh && window.paisaRefresh()",null);if(openBudget){openBudget=false;web.evaluateJavascript("window.paisaGoBudget && window.paisaGoBudget()",null);}if(requestedId!=null&&!requestedId.isEmpty()){String id=requestedId;requestedId="";web.evaluateJavascript("window.paisaOpen && window.paisaOpen("+JSONObject.quote(id)+")",null);}if(!pendingEmail.isEmpty()){String text=pendingEmail;pendingEmail="";web.evaluateJavascript("window.paisaImportText && window.paisaImportText("+JSONObject.quote(text)+")",null);}});}
  public void tell(String message){runOnUiThread(()->{if(loaded)web.evaluateJavascript("window.paisaNotice && window.paisaNotice("+JSONObject.quote(message==null?"Please try again":message)+")",null);});}
  private SharedPreferences trackingSetup(){return getSharedPreferences("paisa-onboarding",MODE_PRIVATE);}
+ String trackingSetupMode(){return trackingSetup().getString("trackingMode","");}
+ void chooseTrackingSetup(String mode){
+  if(mode.equals("restore")||mode.equals("local"))trackingSetup().edit().putString("trackingMode",mode).apply();
+ }
  boolean shouldOfferTrackingSetup(){
   if(!Intent.ACTION_MAIN.equals(getIntent().getAction())
     || trackingSetup().getBoolean("trackingComplete",false))return false;
@@ -82,6 +86,10 @@ public class MainActivity extends Activity {
  void requestSetupSms(){
   runOnUiThread(()->{
    String state=setupSmsScanStatus();
+   if(shouldOfferTrackingSetup()&&trackingSetupMode().equals("restore")&&CloudSync.status(this).optLong("lastSyncAt")==0){
+    tell("Finish restoring your Google records before scanning SMS.");
+    return;
+   }
    if(!shouldOfferTrackingSetup()&&!state.equals("failed")){
     askForSmsPermissions(SMS_PERMISSION);
     return;

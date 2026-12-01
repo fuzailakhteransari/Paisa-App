@@ -8,7 +8,7 @@ s=run(empty(),state([row('one')]),state([row('two')]));check(F.active(s.entries)
 base=state([row('edited')]);local=S.clone(base);remote=S.clone(base);local.entries[0].note='First device';remote.entries[0].note='Second device';s=run(base,local,remote);check(Safe.open(s).length===1,'concurrent field edits preserved for review');const edit=Safe.open(s)[0];s=Safe.resolve(s,edit.id,'first');check(s.entries[0].note===edit.options[0],'review affects chosen field');
 const loan=row('loan',{kind:'lend',person:'Alice',amount:10000,category:'Loans'}),pay=id=>row(id,{kind:'receive',person:'Alice',loanId:'loan',amount:6000,category:'Loans'});s=run(state([loan]),state([loan,pay('payment-a'),row('unrelated',{amount:500})]),state([loan,pay('payment-b')]));check(s.entries.some(e=>e.syncHold)&&Safe.open(s).some(r=>r.kind==='integrity'),'invalid combined repayment preserved outside active accounting');check(F.active(s.entries).some(e=>e.id==='unrelated'),'unrelated valid expense continues syncing');S.validate(s,F);
 const future={...empty(),version:99};assert.throws(()=>Safe.incomingSnapshot(future));checks++;assert.throws(()=>Safe.incomingSnapshot({...empty(),newFinancialTable:[]}));checks++;
-const evaluate=c=>c.mode==='bank-link'?Safe.linkBankAccounts(c.state,c.sourceId,c.destinationId):c.mode==='resolve'?Safe.resolve(c.state,c.id,c.choice,c.edited):c.mode==='undo'?Safe.undoCombine(c.state,c.id):c.mode==='recover'?Safe.recover(c.state,c.backup):Safe.reconcile(c.base,c.local,c.remote).state;
+const evaluate=c=>c.mode==='bank-link'?Safe.linkBankAccounts(c.state,c.sourceId,c.destinationId):c.mode==='resolve'?Safe.resolve(c.state,c.id,c.choice,c.edited):c.mode==='undo'?Safe.undoCombine(c.state,c.id):c.mode==='recover'?Safe.recover(c.state,c.backup):c.mode==='repair-sms'?Safe.repairSmsReviews(c.state):Safe.reconcile(c.base,c.local,c.remote).state;
 const action=c=>{const next=evaluate(c);cases.push(c);return next;};
 const loanMerge=run(state([loan]),state([loan,pay('payment-a')]),state([loan,pay('payment-b')])),possible=Safe.open(loanMerge).find(r=>r.kind==='repeat');let reviewed=action({mode:'resolve',state:loanMerge,id:possible.id,choice:'same'});check(F.active(reviewed.entries).filter(e=>e.kind==='receive').length===1,'confirmed duplicate repayment no longer overpays');check(!Safe.open(reviewed).some(r=>r.kind==='integrity'),'resolved duplicate clears related validation review');
 const needsEdit=Safe.open(loanMerge).find(r=>r.kind==='integrity');reviewed=action({mode:'resolve',state:loanMerge,id:needsEdit.id,choice:'edit',edited:{amount:4000}});check(F.loanPositions(reviewed.entries)[0].remaining===0,'editing a preserved pending repayment creates valid accounting');
@@ -34,4 +34,35 @@ check(!run(syncedUndo,relinked,syncedUndo).sync.aliases[0].reversed,'a later con
 const updated=run(ledger,linked,{...S.clone(ledger),entries:[...ledger.entries,row('later-remote',{accountId:bankId,amount:500})]});
 check(updated.entries.find(e=>e.id==='later-remote')?.accountId===link.target,'late capture on a retired account follows the alias');
 assert.throws(()=>Safe.linkBankAccounts(ledger,bankId,'bank:default'));checks++;
+const replay=row('inbox-copy',{source:'SMS',inboxImport:true,reference:'100000000093',fingerprint:'fictional-sms',pending:true});
+const remembered={...replay,id:'saved-payment',inboxImport:false,pending:false,userEdited:true,kind:'transfer',accountId:bankId,toAccountId:'cash',note:'Example note'};
+const replayState=state([replay]),savedState=state([remembered]);savedState.accounts=savedState.accounts.filter(a=>a.id!==bankId);savedState.accounts.push({id:bankId,name:'Example Bank',type:'bank',opening:0,openingAt:0});
+const reconciled=run(empty(),replayState,savedState);
+check(F.active(reconciled.entries).length===1&&!Safe.open(reconciled).length&&S.same(reconciled.entries.find(e=>e.id===remembered.id),remembered),'reinstalled SMS preserves reviewed transfer');
+const retired='bank:example:3333',accountFixture={id:retired,name:'Example debit card',type:'bank',opening:0,openingAt:0};
+const oldAccounts=[...savedState.accounts,accountFixture];
+const savedBank=state([{...replay,id:'saved-linked',accountId:retired}]);savedBank.accounts=oldAccounts;
+const linkedCloud=Safe.linkBankAccounts(savedBank,retired,bankId);
+const scannedLinked=state([{...replay,accountId:retired}]);scannedLinked.accounts=oldAccounts;
+const linkedReplay=run(empty(),scannedLinked,linkedCloud);
+check(F.active(linkedReplay.entries).length===1&&F.active(linkedReplay.entries)[0].id==='saved-linked'&&F.active(linkedReplay.entries)[0].accountId===bankId,'replay uses confirmed debit card link before matching');
+const removed=state([{...replay,id:'saved-deleted',deleted:true}]);
+check(F.active(run(empty(),replayState,removed).entries).length===0,'replayed SMS preserves an intentional deletion');
+const maybeSaved=state([row('saved-manual',{reference:'100000000093'})]),uncertain=state([{...replay,reference:''}]);
+const held=run(empty(),uncertain,maybeSaved),heldReview=Safe.open(held)[0];
+check(F.active(held.entries).length===1&&held.entries.find(e=>e.id===replay.id).syncHold,'uncertain inbox replay stays out of totals');
+check(F.active(action({mode:'resolve',state:held,id:heldReview.id,choice:'separate'}).entries).length===2,'user can confirm two payments');
+check(F.active(action({mode:'resolve',state:held,id:heldReview.id,choice:'same'}).entries)[0].id==='saved-manual','confirming repeat keeps saved payment');
+check(F.active(run(empty(),state([{...replay,reference:'100000000094'}]),maybeSaved).entries).length===2,'different references stay separate');
+const legacy=state([replay,remembered]);legacy.accounts=savedState.accounts;
+legacy.seen=[{fingerprint:'SMS:fictional-sms',entryId:replay.id}];
+legacy.sync={format:2,aliases:[],reviews:[
+ {id:'fixture-exact',status:'open',kind:'repeat',reason:'Captured identity has incompatible records',a:replay,b:remembered},
+ {id:'fixture-similar',status:'open',kind:'repeat',reason:'Similar payments',a:replay,b:remembered},
+ {id:'fixture-edit',status:'open',kind:'edit',field:'note'}
+]};
+const repair=action({mode:'repair-sms',state:legacy});
+check(repair.copies===1&&repair.reviews===2&&Safe.open(repair.state).length===1,'legacy proof clears both repeated warnings only');
+check(F.active(legacy.entries).length===2&&F.active(repair.state.entries).length===1&&S.same(repair.state.entries.find(e=>e.id===remembered.id),remembered),'preview preserves live state and saved classification');
+check(action({mode:'repair-sms',state:repair.state}).copies===0,'repair is idempotent');
 const dir=path.join(root,'.cache/safe-sync-tests');fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,'input.json'),JSON.stringify(cases));const java=name=>process.env.JAVA_HOME?path.join(process.env.JAVA_HOME,'bin',name+(process.platform==='win32'?'.exe':'')):name,jar=path.join(root,'.cache/testlibs/json-20240303.jar'),build=path.join(root,'tests/build');for(const [name,args] of [['javac',['-encoding','UTF-8','-cp',jar,'-d',build,'app/src/main/java/in/paisa/personal/Ledger.java','app/src/main/java/in/paisa/personal/SyncCore.java','app/src/main/java/in/paisa/personal/SafeSync.java','tests/SafeSyncInterop.java']],['java',['-cp',[build,jar].join(path.delimiter),'in.paisa.personal.SafeSyncInterop',path.join(dir,'input.json'),path.join(dir,'output.json')]]]){const r=spawnSync(java(name),args,{cwd:root,encoding:'utf8'});if(r.status!==0)throw Error(r.stderr||r.error?.message||'Native safe-sync test failed');}const results=JSON.parse(fs.readFileSync(path.join(dir,'output.json')));cases.forEach((c,i)=>check(S.same(evaluate(c),results[i]),'Java/web reconciliation parity '+i));console.log(`${checks} safe reconciliation, duplication, review and Java/web parity checks passed.`);

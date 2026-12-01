@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.2
+
+- Offer returning Android users Google restore before the first bank SMS scan.
+- Keep the saved transaction when the original SMS proves an import is a replay, even after account linking or reclassification.
+- Preview and repair proven SMS duplicates from Needs a look.
+
 ## 1.2.1
 
 - Automatically import two months of supported bank SMS after inbox access is granted in Android onboarding.

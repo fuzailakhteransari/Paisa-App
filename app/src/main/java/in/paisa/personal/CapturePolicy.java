@@ -11,6 +11,9 @@ public final class CapturePolicy {
         return true;
     }
     public static String existingId(String scope,String sender,String body,long date,long receiptDate,SmsParser.Parsed parsed,FingerprintLookup lookup){
+        if(scope.equals("SMS:")&&body!=null){
+            String id=lookup.find("SMS:raw:"+SmsParser.unreferencedFingerprint(sender,body,date));if(id!=null)return id;
+        }
         if(parsed!=null){String id=lookup.find(scope+parsed.fingerprint);if(id!=null)return id;}
         // New reference formats can identify a message that previously had a text-only fingerprint.
         if(body!=null&&(parsed==null||!parsed.reference.isEmpty())){

@@ -90,6 +90,18 @@ public class TrackingSetupTest {
         }
     }
 
+    @Test public void restoreChoiceDefersSmsPermissionUntilSync() throws Exception {
+        try (ActivityController<MainActivity> activity = freshActivity()) {
+            MainActivity host = activity.get();
+            host.chooseTrackingSetup("restore");
+            host.requestSetupSms();
+            assertNull(shadowOf(host).getLastRequestedPermission());
+            host.chooseTrackingSetup("local");
+            host.requestSetupSms();
+            assertNotNull(shadowOf(host).getLastRequestedPermission());
+        }
+    }
+
     @Test public void setupGrantAutomaticallyScansTwoMonthsOnce() throws Exception {
         ZonedDateTime now = ZonedDateTime.now();
         long recent = now.minusDays(42).toInstant().toEpochMilli();

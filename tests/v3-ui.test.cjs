@@ -107,5 +107,26 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  check(!await fresh.locator('#sheet').isVisible(),'skipping setup persists across restart');
  await fresh.locator('#addEntry').click();
  check(await fresh.getByRole('heading',{name:'New entry'}).isVisible(),'manual entry is available after skipping setup');
+ const returning=await context.newPage();
+ await returning.addInitScript(()=>{
+  const state={entries:[],settings:{},offerTrackingSetup:true,cloud:{available:true}};
+  window.returningFixture=state;window.returningCalls=[];
+  window.PaisaAndroid={
+   getData:()=>JSON.stringify(state),
+   chooseTrackingSetup:mode=>{state.trackingSetupMode=mode;returningCalls.push(mode);},
+   saveSettings:raw=>{Object.assign(state.settings,JSON.parse(raw));return '{"ok":true}';},
+   cloudAction:action=>{returningCalls.push(action);return '{"ok":true}';},
+   setupSms:()=>returningCalls.push('sms'),
+   finishTrackingSetup:()=>{}
+  };
+ });
+ await returning.goto('http://127.0.0.1:8774/');
+ check(await returning.getByRole('button',{name:'Restore with Google'}).isVisible()&&!await returning.locator('#setupSms').count(),'returning user chooses restore before SMS');
+ await returning.getByRole('button',{name:'Restore with Google'}).click();
+ await returning.evaluate(()=>{Object.assign(returningFixture.cloud,{connected:true,busy:true});paisaRefresh();});
+ check(!await returning.locator('#setupSms').count(),'SMS setup waits for first sync');
+ await returning.evaluate(()=>{Object.assign(returningFixture.cloud,{busy:false,lastSyncAt:1});paisaRefresh();});
+ await returning.locator('#setupSms').click();
+ check(await returning.evaluate(()=>returningCalls.join(',')==='restore,connect,sms'),'SMS setup opens after Google restore completes');
  await browser.close();console.log(`${checks} upgrade UI / persistence / responsive checks passed`);
 })().catch(e=>{console.error(e);process.exit(1);});

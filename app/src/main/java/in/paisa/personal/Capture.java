@@ -38,9 +38,11 @@ public final class Capture {
         String parserBody=source.equals("SMS")?body:body+" bank";
         SmsParser.Parsed parsed=source.equals("Email")?EmailText.transaction(body,date):SmsParser.parse(parserSender,parserBody,date);
         boolean repair=!legacyBankId.isEmpty();
+        boolean inbox=workspace!=null&&!repair;
         if(repair&&(parsed==null||!parsed.kind.equals("card_payment")||!legacyBankId.startsWith("bank:")
             ||!parsed.cardAccountId.equals("credit:"+legacyBankId.substring(5))))return false;
         String scope=source.equals("SMS")?"SMS:":source+":"+sender+":";
+        String rawIdentity=source.equals("SMS")&&parsed!=null?"SMS:raw:"+SmsParser.unreferencedFingerprint(sender,body,date):"";
         String key=workspace!=null?workspace:source.equals("Email")&&!notify?Store.activeKey(context):Store.captureKey(context);
         try(Store store=new Store(context,key)){
             android.database.sqlite.SQLiteDatabase db=store.getWritableDatabase();db.beginTransaction();
@@ -85,7 +87,7 @@ public final class Capture {
                         // Source metadata may be enriched without changing a user's accounting choice.
                         prior.put("reference",parsed.reference);store.put("entries",prior);
                     }
-                    store.markSeen(scope+parsed.fingerprint,priorId);db.setTransactionSuccessful();return revised;
+                    store.markSeen(scope+parsed.fingerprint,priorId);if(!rawIdentity.isEmpty())store.markSeen(rawIdentity,priorId);db.setTransactionSuccessful();return revised;
                 }
                 JSONArray all=store.read("entries",true);
                 JSONObject exact=null,candidate=null;
@@ -100,13 +102,14 @@ public final class Capture {
                     sources(exact,source);
                     if(exact.optBoolean("pending")&&exact.optString("accountId").equals("bank:default")&&!parsed.accountId.equals("bank:default"))exact.put("accountId",parsed.accountId).put("account",parsed.account).put("bank",parsed.bank);
                     if(exact.optString("kind").equals("card_payment")&&exact.optString("toAccountId").isEmpty()&&!parsed.cardAccountId.isEmpty())exact.put("toAccountId",parsed.cardAccountId);
-                    store.put("entries",exact);store.markSeen(scope+parsed.fingerprint,exact.optString("id"));db.setTransactionSuccessful();return false;
+                    store.put("entries",exact);store.markSeen(scope+parsed.fingerprint,exact.optString("id"));if(!rawIdentity.isEmpty())store.markSeen(rawIdentity,exact.optString("id"));db.setTransactionSuccessful();return false;
                 }
                 JSONObject row=new JSONObject().put("id",UUID.randomUUID().toString()).put("amount",parsed.amount).put("kind",parsed.kind).put("title",parsed.title).put("category",parsed.category)
                     .put("account",parsed.account).put("accountId",parsed.accountId).put("toAccountId",parsed.transferTarget.isEmpty()?parsed.cardAccountId:parsed.transferTarget)
                     .put("person","").put("loanId","").put("subId","").put("cardId","").put("date",date)
                     .put("pending",parsed.pending||source.equals("Email")&&learned.isEmpty()||candidate!=null).put("source",source).put("sourcePackage",source.equals("SMS")?"":sender)
                     .put("sources",new JSONArray().put(source)).put("note","").put("merchantKey",parsed.merchantKey).put("reference",parsed.reference).put("bank",parsed.bank).put("parserRevision",SmsParser.REVISION);
+                if(inbox)row.put("inboxImport",true);
                 if(candidate!=null)row.put("duplicateOf",candidate.optString("id"));
                 JSONArray subscriptions=store.subscriptions();JSONObject matched=null;
                 for(int i=0;i<subscriptions.length();i++){
@@ -117,7 +120,7 @@ public final class Capture {
                     if(same&&parsed.amount==sub.optLong("amount")&&distance<=(sub.optString("cycle").equals("weekly")?2:5)){if(matched!=null){matched=null;break;}matched=sub;}
                 }
                 if(matched!=null){row.put("subId",matched.getString("id")).put("category",matched.optString("category",parsed.category));matched.put("nextDue",Ledger.nextDue(matched,date)).put("lastPaidAt",date);store.put("subscriptions",matched);}
-                store.add(row,null);store.markSeen(scope+parsed.fingerprint,row.getString("id"));db.setTransactionSuccessful();
+                store.add(row,null);store.markSeen(scope+parsed.fingerprint,row.getString("id"));if(!rawIdentity.isEmpty())store.markSeen(rawIdentity,row.getString("id"));db.setTransactionSuccessful();
                 if(notify&&row.optBoolean("pending"))SmsReceiver.sendNotification(context,row);
                 return true;
             }finally{db.endTransaction();changed(context);}

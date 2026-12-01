@@ -2,7 +2,7 @@
  'use strict';
  const TABLES=['entries','accounts','bills','subscriptions','rules'];
  const FIELDS={
-  entries:'id amount kind title category account accountId toAccountId creditDate transferPairId transferLinkedTo person loanId subId cardId billId date pending source sourcePackage sources note merchantKey reference bank parserRevision captureReview userEdited duplicateOf deleted unresolvedTransfer originalKind fingerprint syncHold syncCandidateFor createdBy updatedBy editVersion updatedAt',
+  entries:'id amount kind title category account accountId toAccountId creditDate transferPairId transferLinkedTo person loanId subId cardId billId date pending source sourcePackage sources inboxImport note merchantKey reference bank parserRevision captureReview userEdited duplicateOf deleted unresolvedTransfer originalKind fingerprint syncHold syncCandidateFor createdBy updatedBy editVersion updatedAt',
   accounts:'id name type opening openingAt snapshot snapshotAt deleted createdBy updatedBy editVersion updatedAt',
   bills:'id name amount due kind accountId createdAt source deleted createdBy updatedBy editVersion updatedAt',
   subscriptions:'id name amount cycle nextDue anchorDay category accountId active merchantKey lastPaidAt deleted createdBy updatedBy editVersion updatedAt',

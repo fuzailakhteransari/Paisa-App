@@ -38,14 +38,130 @@ public final class SafeSync {
   if(force){keep.remove("syncHold");keep.remove("syncCandidateFor");}TreeSet<String> sources=new TreeSet<>();for(JSONObject r:new JSONObject[]{keep,drop}){JSONArray array=r.optJSONArray("sources");if(array!=null)for(int i=0;i<array.length();i++)if(!array.optString(i).isEmpty())sources.add(array.getString(i));if(!r.optString("source").isEmpty())sources.add(r.getString("source"));}keep.put("sources",new JSONArray(sources)).put("pending",keep.optBoolean("pending")&&drop.optBoolean("pending"));drop.put("deleted",true).put("duplicateOf",keep.getString("id"));drop.remove("syncHold");upsert(meta(s).getJSONArray("aliases"),new JSONObject().put("id",drop.getString("id")).put("table","entries").put("target",keep.getString("id")).put("original",original).put("keptBefore",other).put("keptAfter",cp(keep)));return true;
  }
  private static Set<String> ids(JSONArray a)throws Exception{Set<String> s=new HashSet<>();for(JSONObject e:list(a))s.add(e.getString("id"));return s;}
+ private static final String IDENTITY_CONFLICT="Captured identity has incompatible records";
+ private static final String[] REPLAY_FIELDS={"loanId","person","cardId","billId","subId","toAccountId","transferPairId","transferLinkedTo","syncCandidateFor"};
+ private static boolean differentReferences(JSONObject a,JSONObject b){
+  String first=a.optString("reference"),second=b.optString("reference");
+  return !first.isEmpty()&&!second.isEmpty()&&!first.equalsIgnoreCase(second);
+ }
+ private static boolean pristineSms(JSONObject row){
+  if(!row.optString("source").equals("SMS")||!Arrays.asList("expense","income","refund").contains(row.optString("kind"))
+    ||row.optBoolean("deleted")||row.optBoolean("userEdited")||!row.optString("duplicateOf").isEmpty()
+    ||!row.optString("note").isEmpty()||!row.optString("captureReview").isEmpty()||row.optBoolean("unresolvedTransfer")
+    ||row.optLong("creditDate")!=0||!row.optString("originalKind").isEmpty())return false;
+  for(String field:REPLAY_FIELDS)if(!row.optString(field).isEmpty())return false;
+  return true;
+ }
+ private static Set<String> linkedEntries(JSONObject state)throws Exception{
+  Set<String> linked=new HashSet<>();
+  for(JSONObject row:list(state.getJSONArray("entries")))if(!row.optBoolean("deleted"))
+   for(String field:LINKS)if(!row.optString(field).isEmpty())linked.add(row.getString(field));
+  return linked;
+ }
+ private static void discardReplay(JSONObject state,JSONObject drop,JSONObject keep)throws Exception{
+  JSONObject original=stripHold(drop);
+  drop.put("deleted",true).put("duplicateOf",keep.getString("id"));
+  drop.remove("syncHold");
+  upsert(meta(state).getJSONArray("aliases"),new JSONObject().put("id",drop.getString("id")).put("table","entries")
+   .put("target",keep.getString("id")).put("original",original).put("keptBefore",cp(keep)).put("keptAfter",cp(keep)));
+ }
+ private static int settleDuplicateReviews(JSONObject state)throws Exception{
+  int count=0;
+  for(JSONObject review:list(meta(state).getJSONArray("reviews"))){
+   JSONObject a=review.optJSONObject("a"),b=review.optJSONObject("b");
+   if(!review.optString("status").equals("open")||!review.optString("kind").equals("repeat")||a==null||b==null)continue;
+   if(target(state,"entries",a.getString("id")).equals(target(state,"entries",b.getString("id")))){
+    review.put("status","resolved");
+    count++;
+   }
+  }
+  return count;
+ }
+ private static boolean unchangedReplay(JSONObject row,JSONObject saved,Set<String> linked){
+  return pristineSms(row)&&!linked.contains(row.optString("id"))&&row.optLong("amount")==saved.optLong("amount")
+   &&row.optLong("date")==saved.optLong("date")&&row.optString("kind").equals(saved.optString("kind"))
+   &&row.optString("reference").equals(saved.optString("reference"));
+ }
+ public static JSONObject repairSmsReviews(JSONObject input)throws Exception{
+  JSONObject state=SyncCore.snapshot(input);
+  Map<String,JSONObject> byId=new HashMap<>();
+  for(JSONObject row:list(state.getJSONArray("entries")))byId.put(row.getString("id"),row);
+  Set<String> linked=linkedEntries(state),excluded=new HashSet<>();
+  for(JSONObject decision:list(meta(state).getJSONArray("decisions")))
+   if(decision.optString("choice").equals("separate"))excluded.add(decision.optString("pair"));
+  Map<String,Set<String>> matches=new LinkedHashMap<>();
+  for(JSONObject review:list(meta(state).getJSONArray("reviews"))){
+   if(!review.optString("status").equals("open")||!review.optString("kind").equals("repeat")||!review.optString("reason").equals(IDENTITY_CONFLICT))continue;
+   JSONObject oldA=review.optJSONObject("a"),oldB=review.optJSONObject("b");
+   if(oldA==null||oldB==null)continue;
+   String aId=oldA.optString("id"),bId=oldB.optString("id");
+   JSONObject a=byId.get(aId),b=byId.get(bId);
+   if(a==null||b==null||a==b||excluded.contains(pair(aId,bId))||differentReferences(a,b)
+     ||!a.optString("duplicateOf").isEmpty()||!b.optString("duplicateOf").isEmpty())continue;
+   JSONObject drop=unchangedReplay(a,oldA,linked)?a:unchangedReplay(b,oldB,linked)?b:null;
+   if(drop==null)continue;
+   JSONObject keep=drop==a?b:a;
+   if(keep.optBoolean("syncHold")||!keep.optString("captureReview").isEmpty())continue;
+   matches.computeIfAbsent(drop.getString("id"),key->new HashSet<>()).add(keep.getString("id"));
+  }
+  int copies=0,reviews=0;
+  for(Map.Entry<String,Set<String>> candidate:matches.entrySet()){
+   if(candidate.getValue().size()!=1)continue;
+   String keep=candidate.getValue().iterator().next();
+   if(matches.containsKey(keep))continue;
+   discardReplay(state,byId.get(candidate.getKey()),byId.get(keep));
+   copies++;
+  }
+  if(copies>0){
+   remap(state);
+   reviews=settleDuplicateReviews(state);
+   validate(state);
+  }
+  return new JSONObject().put("state",state).put("copies",copies).put("reviews",reviews);
+ }
+ private static void collapseFreshSms(JSONObject state,JSONObject base,JSONObject local,JSONObject remote,
+    Map<String,Set<String>> fp,Set<String> excluded)throws Exception{
+  Set<String> localIds=ids(local.getJSONArray("entries")),oldIds=ids(base.getJSONArray("entries")),remoteIds=ids(remote.getJSONArray("entries"));
+  Set<String> linked=linkedEntries(state);
+  Map<String,Set<JSONObject>> saved=new HashMap<>();
+  List<JSONObject> entries=list(state.getJSONArray("entries"));
+  for(JSONObject row:entries)if(remoteIds.contains(row.getString("id"))&&!row.optBoolean("syncHold")
+     &&row.optString("duplicateOf").isEmpty()&&row.optString("captureReview").isEmpty())
+   for(String key:fp.getOrDefault(row.getString("id"),Collections.emptySet()))
+    if(key.startsWith("SMS:"))saved.computeIfAbsent(key,x->new HashSet<>()).add(row);
+  for(JSONObject row:entries){
+   String id=row.getString("id");
+   if(!localIds.contains(id)||oldIds.contains(id)||remoteIds.contains(id)||!pristineSms(row)||linked.contains(id))continue;
+   Set<JSONObject> candidates=new HashSet<>();
+   for(String key:fp.getOrDefault(id,Collections.emptySet()))candidates.addAll(saved.getOrDefault(key,Collections.emptySet()));
+   if(candidates.size()!=1)continue;
+   JSONObject keep=candidates.iterator().next();
+   boolean raw=fp.getOrDefault(id,Collections.emptySet()).stream().anyMatch(key->key.startsWith("SMS:raw:")
+    &&fp.getOrDefault(keep.optString("id"),Collections.emptySet()).contains(key));
+   if(!differentReferences(row,keep)&&!excluded.contains(pair(id,keep.getString("id")))
+      &&(raw||compatible(row,keep)||keep.optBoolean("userEdited")||keep.optBoolean("deleted")||keep.optString("kind").equals("transfer")))
+    discardReplay(state,row,keep);
+  }
+ }
  private static void deduplicate(JSONObject s,JSONObject base,JSONObject local,JSONObject remote)throws Exception{
   Map<String,Set<String>> fp=fingerprints(base,local,remote,s);Map<String,List<JSONObject>> groups=new LinkedHashMap<>();Set<String> baseIds=ids(base.getJSONArray("entries")),rejected=new HashSet<>();for(JSONObject d:list(meta(s).getJSONArray("decisions")))if(d.optString("choice").equals("separate"))rejected.add(d.optString("pair"));
+  remap(s);
+  collapseFreshSms(s,base,local,remote,fp,rejected);
   for(JSONObject e:list(s.getJSONArray("entries"))){if(!e.optString("duplicateOf").isEmpty()||e.optBoolean("syncHold"))continue;List<String> keys=new ArrayList<>();for(String f:fp.getOrDefault(e.getString("id"),Collections.emptySet()))keys.add("fp:"+f);if(!e.optString("reference").isEmpty())keys.add("ref:"+e.getString("reference").toLowerCase(Locale.ROOT)+":"+e.optLong("amount")+":"+incoming(e)+":"+e.optString("accountId"));for(String key:keys)groups.computeIfAbsent(key,k->new ArrayList<>()).add(e);}
   for(List<JSONObject> rs:groups.values()){rs.sort(Comparator.comparing(e->e.optString("id")));for(int i=0;i<rs.size();i++){JSONObject a=rs.get(i);if(!a.optString("duplicateOf").isEmpty())continue;for(int j=i+1;j<rs.size();j++){JSONObject b=rs.get(j);if(!a.optString("duplicateOf").isEmpty()||!b.optString("duplicateOf").isEmpty()||rejected.contains(pair(a.getString("id"),b.getString("id"))))continue;if(exact(a,b,fp))combine(s,a,b,baseIds,false);}}}
   LinkedHashMap<String,String> unique=new LinkedHashMap<>();for(JSONObject src:new JSONObject[]{base,local,remote})for(JSONObject row:list(src.getJSONArray("seen"))){String id=target(s,"entries",row.getString("entryId")),fingerprint=row.getString("fingerprint"),old=unique.get(fingerprint);if(old!=null&&!old.equals(id)){JSONObject a=find(s.getJSONArray("entries"),old),b=find(s.getJSONArray("entries"),id);if(a!=null&&b!=null)issue(s,"repeat",new JSONObject().put("a",cp(a)).put("b",cp(b)).put("reason","Captured identity has incompatible records").put("confirmed",false));continue;}unique.put(fingerprint,id);}JSONArray seen=new JSONArray();for(Map.Entry<String,String> r:unique.entrySet())seen.put(new JSONObject().put("fingerprint",r.getKey()).put("entryId",r.getValue()));s.put("seen",seen);remap(s);
   Set<String> freshLocal=ids(local.getJSONArray("entries")),freshRemote=ids(remote.getJSONArray("entries"));freshLocal.removeAll(baseIds);freshRemote.removeAll(baseIds);Map<String,List<JSONObject>> buckets=new LinkedHashMap<>();for(JSONObject e:list(s.getJSONArray("entries")))if(Ledger.active(e)){String k=e.optLong("amount")+":"+incoming(e)+":"+e.optString("accountId")+":"+(e.optLong("date")/86400000L);buckets.computeIfAbsent(k,x->new ArrayList<>()).add(e);}
-  List<JSONObject[]> proposed=new ArrayList<>();for(List<JSONObject> rs:buckets.values()){if(rs.size()>20)continue;for(int i=0;i<rs.size();i++)for(int j=i+1;j<Math.min(rs.size(),i+30);j++){JSONObject a=rs.get(i),b=rs.get(j);boolean cross=freshLocal.contains(a.optString("id"))&&freshRemote.contains(b.optString("id"))||freshLocal.contains(b.optString("id"))&&freshRemote.contains(a.optString("id")),mixed=!a.optString("source").equals(b.optString("source"))&&(a.optString("source").equals("Manual")||b.optString("source").equals("Manual"));String ak=norm(a.optString("merchantKey",a.optString("title"))),bk=norm(b.optString("merchantKey",b.optString("title")));if((!cross&&!mixed)||rejected.contains(pair(a.getString("id"),b.getString("id")))||!compatible(a,b)||!a.optString("kind").equals(b.optString("kind"))||Math.abs(a.optLong("date")-b.optLong("date"))>180000||ak.isEmpty()||!ak.equals(bk))continue;proposed.add(new JSONObject[]{a,b});}}Map<String,Integer> counts=new HashMap<>();for(JSONObject[] rs:proposed)for(JSONObject e:rs)counts.put(e.getString("id"),counts.getOrDefault(e.getString("id"),0)+1);for(JSONObject[] rs:proposed)if(counts.get(rs[0].getString("id"))==1&&counts.get(rs[1].getString("id"))==1&&open(s).length()<100)issue(s,"repeat",new JSONObject().put("a",cp(rs[0])).put("b",cp(rs[1])).put("reason","Similar payments; both recorded payments remain counted until you decide").put("confirmed",false));
+  List<JSONObject[]> proposed=new ArrayList<>();for(List<JSONObject> rs:buckets.values()){if(rs.size()>20)continue;for(int i=0;i<rs.size();i++)for(int j=i+1;j<Math.min(rs.size(),i+30);j++){JSONObject a=rs.get(i),b=rs.get(j);boolean cross=freshLocal.contains(a.optString("id"))&&freshRemote.contains(b.optString("id"))||freshLocal.contains(b.optString("id"))&&freshRemote.contains(a.optString("id")),mixed=!a.optString("source").equals(b.optString("source"))&&(a.optString("source").equals("Manual")||b.optString("source").equals("Manual"));String ak=norm(a.optString("merchantKey",a.optString("title"))),bk=norm(b.optString("merchantKey",b.optString("title")));if((a.optBoolean("inboxImport")||b.optBoolean("inboxImport"))&&differentReferences(a,b)||(!cross&&!mixed)||rejected.contains(pair(a.getString("id"),b.getString("id")))||!compatible(a,b)||!a.optString("kind").equals(b.optString("kind"))||Math.abs(a.optLong("date")-b.optLong("date"))>180000||ak.isEmpty()||!ak.equals(bk))continue;proposed.add(new JSONObject[]{a,b});}}Map<String,Integer> counts=new HashMap<>();for(JSONObject[] rs:proposed)for(JSONObject e:rs)counts.put(e.getString("id"),counts.getOrDefault(e.getString("id"),0)+1);for(JSONObject[] rs:proposed)if(counts.get(rs[0].getString("id"))==1&&counts.get(rs[1].getString("id"))==1&&open(s).length()<100){
+   JSONObject replay=null;
+   for(int i=0;i<2;i++)if(rs[i].optBoolean("inboxImport")&&pristineSms(rs[i])&&freshLocal.contains(rs[i].getString("id"))
+    &&freshRemote.contains(rs[1-i].getString("id"))){replay=rs[i];break;}
+   if(replay!=null)replay.put("syncHold",true);
+   issue(s,"repeat",new JSONObject().put("a",cp(rs[0])).put("b",cp(rs[1]))
+    .put("reason",replay==null?"Similar payments; both recorded payments remain counted until you decide":"An imported SMS is held outside totals until you confirm the payment.")
+    .put("confirmed",false));
+  }
   List<JSONObject> accounts=new ArrayList<>();for(JSONObject a:list(s.getJSONArray("accounts")))if(!a.optBoolean("deleted")&&!a.optString("id").endsWith(":unknown")&&!Arrays.asList("cash","bank:default").contains(a.optString("id")))accounts.add(a);for(int i=0;i<accounts.size();i++)for(int j=i+1;j<accounts.size();j++){JSONObject a=accounts.get(i),b=accounts.get(j);if(a.optString("type").equals(b.optString("type"))&&norm(a.optString("name")).equals(norm(b.optString("name")))&&!rejected.contains(pair(a.getString("id"),b.getString("id"))))issue(s,"account",new JSONObject().put("a",cp(a)).put("b",cp(b)).put("reason","Similar account names. Confirm identity before combining balances."));}
+  settleDuplicateReviews(s);
  }
  private static JSONObject validate(JSONObject s)throws Exception{Ledger.validate(s);for(String table:SyncCore.TABLES){Set<String> seen=new HashSet<>();for(JSONObject r:list(s.getJSONArray(table)))if(r.optString("id").isEmpty()||r.optString("id").length()>120||!seen.add(r.getString("id")))throw new IllegalArgumentException("Invalid or repeated cloud record ID");}return s;}
  private static JSONObject preserveInvalid(JSONObject merged,JSONObject remote)throws Exception{
@@ -110,7 +226,7 @@ public final class SafeSync {
  public static JSONObject resolve(JSONObject input,String id,String choice,JSONObject edited)throws Exception{
   JSONObject s=SyncCore.snapshot(input),r=find(meta(s).getJSONArray("reviews"),id);if(r==null||!r.optString("status").equals("open"))throw new IllegalArgumentException("This review changed. Refresh and try again.");String kind=r.getString("kind");
   if(choice.equals("dismiss")&&Arrays.asList("edit","metadata","repeat","account").contains(kind)){}else if(kind.equals("edit")||kind.equals("metadata")){if(!eq(at(s,r),r.opt("kept")))throw new IllegalArgumentException("This record changed after review opened. Sync and review the latest values.");if(!Arrays.asList("first","second").contains(choice))throw new IllegalArgumentException("Choose one of the displayed values");assign(s,r,r.getJSONArray("options").opt(choice.equals("first")?0:1));}
-  else if(kind.equals("repeat")){JSONObject a=find(s.getJSONArray("entries"),r.getJSONObject("a").getString("id")),b=find(s.getJSONArray("entries"),r.getJSONObject("b").getString("id"));if(a==null||b==null||!eq(stripHold(a),stripHold(r.getJSONObject("a")))||!eq(stripHold(b),stripHold(r.getJSONObject("b"))))throw new IllegalArgumentException("These payments changed. Sync before reviewing them.");if(choice.equals("same")){if(!combine(s,a,b,new HashSet<>(),true))throw new IllegalArgumentException("Different payment accounts, amounts or directions. Review details first.");remap(s);}else if(!choice.equals("separate"))throw new IllegalArgumentException("Choose same payment or two payments");}
+  else if(kind.equals("repeat")){JSONObject a=find(s.getJSONArray("entries"),r.getJSONObject("a").getString("id")),b=find(s.getJSONArray("entries"),r.getJSONObject("b").getString("id"));if(a==null||b==null||!eq(stripHold(a),stripHold(r.getJSONObject("a")))||!eq(stripHold(b),stripHold(r.getJSONObject("b"))))throw new IllegalArgumentException("These payments changed. Sync before reviewing them.");JSONObject held=a.optBoolean("syncHold")&&a.optBoolean("inboxImport")&&pristineSms(a)?a:b.optBoolean("syncHold")&&b.optBoolean("inboxImport")&&pristineSms(b)?b:null;if(choice.equals("same")){if(held!=null&&compatible(a,b))discardReplay(s,held,held==a?b:a);else if(!combine(s,a,b,new HashSet<>(),true))throw new IllegalArgumentException("Different payment accounts, amounts or directions. Review details first.");remap(s);}else if(choice.equals("separate")){if(held!=null)held.remove("syncHold");}else throw new IllegalArgumentException("Choose same payment or two payments");}
   else if(kind.equals("account")){JSONObject a=find(s.getJSONArray("accounts"),r.getJSONObject("a").getString("id")),b=find(s.getJSONArray("accounts"),r.getJSONObject("b").getString("id"));if(!eq(a,r.getJSONObject("a"))||!eq(b,r.getJSONObject("b")))throw new IllegalArgumentException("Account balances changed. Sync and reopen this review.");if(choice.equals("separate")){}else if(Arrays.asList("first","second").contains(choice)){JSONObject selected=cp(choice.equals("first")?a:b),keep=a.getString("id").compareTo(b.getString("id"))<0?a:b,drop=keep==a?b:a,before=cp(keep);for(String key:SyncCore.FIELDS[1].split(" "))if(!key.equals("id"))keep.remove(key);Iterator<String> fields=selected.keys();while(fields.hasNext()){String key=fields.next();if(!key.equals("id"))keep.put(key,cpv(selected.get(key)));}keep.put("deleted",false);upsert(meta(s).getJSONArray("aliases"),new JSONObject().put("id",drop.getString("id")).put("table","accounts").put("target",keep.getString("id")).put("original",cp(drop)).put("keptBefore",before).put("keptAfter",cp(keep)));drop.put("deleted",true);remap(s);}else throw new IllegalArgumentException("Choose which account balance to retain, or keep accounts separate");}
   else if(kind.equals("integrity")){if(choice.equals("apply")||choice.equals("edit")){JSONArray changes=r.getJSONArray("changes"),kept=r.getJSONArray("kept");for(int i=0;i<changes.length();i++){JSONObject c=changes.getJSONObject(i);JSONObject existing=find(s.getJSONArray(c.getString("table")),c.getJSONObject("row").getString("id"));if(existing!=null&&existing.optBoolean("syncHold"))existing=null;if(!eq(existing,kept.getJSONObject(i).opt("row")))throw new IllegalArgumentException("Related records changed. Sync and review again.");JSONObject row=cp(c.getJSONObject("row"));if(choice.equals("edit")&&edited!=null&&c.getString("table").equals("entries")){Iterator<String> keys=edited.keys();while(keys.hasNext()){String k=keys.next();if(!k.equals("id"))row.put(k,cpv(edited.get(k)));}}upsert(s.getJSONArray(c.getString("table")),row);}}else if(!choice.equals("keep"))throw new IllegalArgumentException("Choose recorded data or review the pending change");for(JSONObject e:list(s.getJSONArray("entries")))if(e.optBoolean("syncHold"))for(JSONObject c:list(r.getJSONArray("changes")))if(c.getJSONObject("row").getString("id").equals(e.optString("syncCandidateFor")))e.put("deleted",true);}
   else if(kind.equals("recovery")){JSONObject current=find(s.getJSONArray(r.getString("table")),r.getString("entityId"));if(choice.equals("restore")){if(current!=null&&!current.optBoolean("deleted"))throw new IllegalArgumentException("This record has already changed. Review its current details.");upsert(s.getJSONArray(r.getString("table")),cp(r.getJSONObject("row")));}else if(!choice.equals("keep"))throw new IllegalArgumentException("Choose restore record or keep deleted");}else throw new IllegalArgumentException("Unsupported review item. Update Paisa.");for(JSONObject pending:list(meta(s).getJSONArray("reviews")))if(pending.optString("kind").equals("integrity")&&pending.optString("status").equals("open")){boolean resolved=true;for(JSONObject change:list(pending.getJSONArray("changes"))){if(!change.optString("table").equals("entries")){resolved=false;break;}String key=change.getJSONObject("row").getString("id");JSONObject record=find(s.getJSONArray("entries"),key);if(record==null||(!Ledger.active(record)&&record.optString("duplicateOf").isEmpty()))resolved=false;for(JSONObject e:list(s.getJSONArray("entries")))if(e.optBoolean("syncHold")&&e.optString("syncCandidateFor").equals(key))resolved=false;}if(resolved){pending.put("status","resolved");upsert(meta(s).getJSONArray("decisions"),new JSONObject().put("id",pending.getString("id")).put("signature",pending.getString("signature")).put("choice","resolved-payment"));}}r.put("status","resolved");upsert(meta(s).getJSONArray("decisions"),new JSONObject().put("id",r.getString("id")).put("signature",r.getString("signature")).put("choice",choice).put("pair",r.has("a")&&r.has("b")?pair(r.getJSONObject("a").getString("id"),r.getJSONObject("b").getString("id")):""));validate(s);return s;

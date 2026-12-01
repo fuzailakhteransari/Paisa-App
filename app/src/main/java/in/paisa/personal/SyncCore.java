@@ -7,7 +7,7 @@ import java.util.*;
 public final class SyncCore {
  public static final String[] TABLES={"entries","accounts","bills","subscriptions","rules"};
  public static final String[] FIELDS={
-  "id amount kind title category account accountId toAccountId creditDate transferPairId transferLinkedTo person loanId subId cardId billId date pending source sourcePackage sources note merchantKey reference bank parserRevision captureReview userEdited duplicateOf deleted unresolvedTransfer originalKind fingerprint syncHold syncCandidateFor createdBy updatedBy editVersion updatedAt",
+  "id amount kind title category account accountId toAccountId creditDate transferPairId transferLinkedTo person loanId subId cardId billId date pending source sourcePackage sources inboxImport note merchantKey reference bank parserRevision captureReview userEdited duplicateOf deleted unresolvedTransfer originalKind fingerprint syncHold syncCandidateFor createdBy updatedBy editVersion updatedAt",
   "id name type opening openingAt snapshot snapshotAt deleted createdBy updatedBy editVersion updatedAt","id name amount due kind accountId createdAt source deleted createdBy updatedBy editVersion updatedAt","id name amount cycle nextDue anchorDay category accountId active merchantKey lastPaidAt deleted createdBy updatedBy editVersion updatedAt","id category deleted createdBy updatedBy editVersion updatedAt"};
  private static final Set<String> MONEY=new HashSet<>(Arrays.asList("amount kind accountId toAccountId loanId person cardId billId subId date creditDate duplicateOf captureReview unresolvedTransfer transferPairId transferLinkedTo syncHold syncCandidateFor".split(" ")));
  private static final Object MISSING=new Object();
