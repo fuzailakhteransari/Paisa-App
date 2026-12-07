@@ -140,3 +140,6 @@ textarea:focus-visible,summary:focus-visible{outline:3px solid var(--green-text)
 .suggestion-chip{min-height:44px;max-width:100%;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--green-text);font-size:.82rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .suggestion-chip:hover{background:var(--soft)}
 .review-category-suggestions{margin-top:0}
+.entry-sort{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:8px 0;color:var(--muted)}
+.entry-sort label{white-space:nowrap}
+.entry-sort select{width:auto;min-width:0;max-width:75%;min-height:44px;padding:6px 8px;font-size:.82rem}

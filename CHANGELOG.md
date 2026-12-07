@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.5
+
+- Sort the filtered entries on Home and Activity by time or amount. Newest first remains the default.
+
 ## 1.2.4
 
 - Send an Android review prompt for each new live payment capture, including repeat merchants and incoming payments.
